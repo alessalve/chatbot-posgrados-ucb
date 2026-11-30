@@ -54,7 +54,8 @@ def test_responsable_academico_por_carrera(bd):
     assert not rechaza(bd, "INSERT INTO asignaciones (usuario_id, departamento_id, rol, carrera_id) "
                            "VALUES (%s, %s, 'responsable_academico', %s)", (persona, depto, carrera))
     permisos = {f[0] for f in bd.execute("SELECT operacion FROM permisos_roles WHERE rol = 'responsable_academico'")}
-    assert {"registrar_programa", "editar_programa", "duplicar_programa"} <= permisos
+    # Migración 10: también publica.
+    assert {"registrar_programa", "editar_programa", "duplicar_programa", "publicar_convocatoria"} <= permisos
     assert "confirmar_inscripciones" not in permisos
 
 

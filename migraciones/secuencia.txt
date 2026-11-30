@@ -19,3 +19,4 @@ datos/04_fuente_modulos_v5.sql
 migraciones/07_descuentos.sql
 migraciones/08_seguridad_y_auditoria.sql
 migraciones/09_inscripciones_invitaciones_y_planillas.sql
+migraciones/10_responsable_publica.sql
