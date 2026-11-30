@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prueba del chatbot de posgrados</title>
+<style>
+  :root {
+    --fondo: #f4f5f7; --panel: #ffffff; --texto: #1d2430; --tenue: #5c6676;
+    --borde: #d9dde3; --acento: #1f4e8c; --acento-texto: #ffffff;
+    --burbuja-bot: #ffffff; --burbuja-yo: #1f4e8c; --burbuja-yo-texto: #ffffff;
+    --ok: #1f7a46; --error: #b3261e; --aviso: #fff6d6; --aviso-borde: #e6d28a;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --fondo: #12161c; --panel: #1b2028; --texto: #e6e9ee; --tenue: #9aa4b2;
+      --borde: #2d3440; --acento: #6ea2e8; --acento-texto: #0d1420;
+      --burbuja-bot: #222833; --burbuja-yo: #2f5f9e; --burbuja-yo-texto: #ffffff;
+      --ok: #5cc28a; --error: #f08a80; --aviso: #2b2717; --aviso-borde: #5a4f22;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--fondo); color: var(--texto);
+    font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  .contenedor { max-width: 760px; margin: 0 auto; min-height: 100dvh; display: flex; flex-direction: column; padding: 0 16px; }
+  header { padding: 16px 0 8px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  h1 { font-size: 1.15rem; margin: 0; }
+  .aviso { background: var(--aviso); border: 1px solid var(--aviso-borde); border-radius: 8px; padding: 8px 12px; font-size: .9rem; margin-bottom: 8px; }
+  #chat { flex: 1; overflow-y: auto; padding: 8px 0 16px; display: flex; flex-direction: column; gap: 10px; }
+  .fila { display: flex; flex-direction: column; max-width: 88%; }
+  .fila.yo { align-self: flex-end; align-items: flex-end; }
+  .fila.bot { align-self: flex-start; }
+  .burbuja { padding: 10px 14px; border-radius: 14px; white-space: pre-wrap; overflow-wrap: anywhere; border: 1px solid var(--borde); }
+  .yo .burbuja { background: var(--burbuja-yo); color: var(--burbuja-yo-texto); border-color: transparent; border-bottom-right-radius: 4px; }
+  .bot .burbuja { background: var(--burbuja-bot); border-bottom-left-radius: 4px; }
+  .bot .burbuja a { color: var(--acento); }
+  .error .burbuja { border-color: var(--error); color: var(--error); }
+  .meta { font-size: .78rem; color: var(--tenue); margin-top: 4px; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .meta button { font-size: .8rem; padding: 2px 8px; }
+  .meta .hecho { color: var(--ok); }
+  .comentario { display: flex; gap: 6px; margin-top: 6px; width: 100%; }
+  .comentario input { flex: 1; min-width: 0; }
+  .sugerencias { display: flex; gap: 6px; flex-wrap: wrap; padding-bottom: 8px; }
+  .sugerencias button { border-radius: 999px; font-size: .85rem; }
+  form#envio { display: flex; gap: 8px; padding: 10px 0 16px; position: sticky; bottom: 0; background: var(--fondo); }
+  input, button { font: inherit; color: var(--texto); }
+  input[type=text], input[type=password] { padding: 10px 12px; border: 1px solid var(--borde); border-radius: 10px; background: var(--panel); }
+  #texto { flex: 1; min-width: 0; }
+  button { padding: 8px 14px; border: 1px solid var(--borde); border-radius: 10px; background: var(--panel); cursor: pointer; }
+  button.principal { background: var(--acento); color: var(--acento-texto); border-color: transparent; }
+  button:disabled { opacity: .55; cursor: default; }
+  .escribiendo { color: var(--tenue); font-style: italic; }
+  #acceso { margin: 15vh auto 0; max-width: 360px; width: 100%; background: var(--panel); border: 1px solid var(--borde); border-radius: 12px; padding: 20px; display: flex; flex-direction: column; gap: 10px; }
+  #acceso p { margin: 0; color: var(--tenue); font-size: .9rem; }
+  .oculto { display: none !important; }
+</style>
+</head>
+<body>
+<div class="contenedor">
+  <form id="acceso">
+    <h1>Prueba del chatbot de posgrados</h1>
+    <p>Ingresa la clave de acceso que te compartieron.</p>
+    <input type="password" id="clave" autocomplete="current-password" required>
+    <button class="principal" type="submit">Entrar</button>
+    <p id="error-acceso" class="oculto" style="color: var(--error)"></p>
+  </form>
+
+  <div id="app" class="oculto" style="display:flex; flex-direction:column; flex:1">
+    <header>
+      <h1>Chatbot de posgrados · prueba</h1>
+      <button type="button" id="nueva">Nueva conversación</button>
+    </header>
+    <div class="aviso">
+      Escribe como lo haría un postulante. No incluyas nombres ni teléfonos reales:
+      las conversaciones se guardan para evaluar el chatbot. Una respuesta sobre
+      contenidos puede tardar hasta 30 segundos. Marca cada respuesta como correcta o
+      incorrecta para ayudarnos a mejorarlo.
+    </div>
+    <div id="chat" aria-live="polite"></div>
+    <div class="sugerencias" id="sugerencias">
+      <button type="button">Hola</button>
+      <button type="button">Quiero información del diplomado</button>
+      <button type="button">¿Cuánto cuesta y cuándo empieza?</button>
+      <button type="button">¿Cómo me inscribo?</button>
+      <button type="button">¿Quiénes son los docentes?</button>
+    </div>
+    <form id="envio">
+      <input type="text" id="texto" maxlength="500" placeholder="Escribe tu consulta…" autocomplete="off" required>
+      <button class="principal" type="submit" id="enviar">Enviar</button>
+    </form>
+  </div>
+</div>
+
+<script>
+(() => {
+  const leer = (almacen, clave) => { try { return almacen.getItem(clave); } catch { return null; } };
+  const guardar = (almacen, clave, valor) => { try { almacen.setItem(clave, valor); } catch {} };
+  const nuevaSesion = () => (crypto.randomUUID ? crypto.randomUUID()
+    : Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, "0")).join(""));
+
+  let clave = leer(sessionStorage, "clave_prueba");
+  let sesion = leer(localStorage, "sesion_chat") || nuevaSesion();
+  guardar(localStorage, "sesion_chat", sesion);
+
+  const $ = id => document.getElementById(id);
+  const chat = $("chat"), texto = $("texto"), enviar = $("enviar");
+
+  function mostrarApp() { $("acceso").classList.add("oculto"); $("app").classList.remove("oculto"); texto.focus(); }
+  if (clave) mostrarApp();
+
+  $("acceso").addEventListener("submit", e => {
+    e.preventDefault();
+    clave = $("clave").value.trim();
+    guardar(sessionStorage, "clave_prueba", clave);
+    mostrarApp();
+  });
+
+  function enlazar(contenedor, cadena) {
+    // Convierte las URL https en enlaces sin interpretar HTML del texto.
+    const partes = cadena.split(/(https:\/\/[^\s)]+[^\s).,;])/g);
+    for (const parte of partes) {
+      if (/^https:\/\//.test(parte)) {
+        const a = document.createElement("a");
+        a.href = parte; a.textContent = parte; a.target = "_blank"; a.rel = "noopener noreferrer";
+        contenedor.appendChild(a);
+      } else if (parte) {
+        contenedor.appendChild(document.createTextNode(parte));
+      }
+    }
+  }
+
+  function agregar(quien, contenido, extra) {
+    const fila = document.createElement("div");
+    fila.className = "fila " + quien + (extra ? " " + extra : "");
+    const burbuja = document.createElement("div");
+    burbuja.className = "burbuja";
+    if (quien === "bot") enlazar(burbuja, contenido); else burbuja.textContent = contenido;
+    fila.appendChild(burbuja);
+    chat.appendChild(fila);
+    chat.scrollTop = chat.scrollHeight;
+    return fila;
+  }
+
+  async function llamar(ruta, cuerpo) {
+    const r = await fetch(ruta, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Clave-Prueba": clave },
+      body: JSON.stringify(cuerpo),
+    });
+    if (r.status === 401) {
+      try { sessionStorage.removeItem("clave_prueba"); } catch {}
+      $("app").classList.add("oculto"); $("acceso").classList.remove("oculto");
+      $("error-acceso").textContent = "La clave no es correcta. Inténtalo de nuevo.";
+      $("error-acceso").classList.remove("oculto");
+      throw new Error("Clave incorrecta");
+    }
+    if (!r.ok) {
+      let detalle = "No se pudo obtener una respuesta.";
+      try { const d = await r.json(); if (typeof d.detail === "string") detalle = d.detail; } catch {}
+      throw new Error(detalle);
+    }
+    return r.status === 204 ? null : r.json();
+  }
+
+  function valoracion(fila, mensajeId, segundos, estado) {
+    const meta = document.createElement("div");
+    meta.className = "meta";
+    meta.append(`${segundos} s · ${estado} · `);
+    const bien = document.createElement("button"); bien.type = "button"; bien.textContent = "✓ Correcta";
+    const mal = document.createElement("button"); mal.type = "button"; mal.textContent = "✗ Incorrecta";
+    meta.append(bien, mal);
+    fila.appendChild(meta);
+
+    async function enviarValoracion(valor, comentario) {
+      try {
+        await llamar("/chat/valoraciones", { sesion, mensaje_id: mensajeId, valoracion: valor, comentario });
+        meta.replaceChildren(`${segundos} s · ${estado} · `);
+        const hecho = document.createElement("span");
+        hecho.className = "hecho";
+        hecho.textContent = valor === "correcta" ? "Marcada como correcta" : "Marcada como incorrecta";
+        meta.appendChild(hecho);
+        fila.querySelector(".comentario")?.remove();
+      } catch (e) { alert(e.message); }
+    }
+
+    bien.addEventListener("click", () => enviarValoracion("correcta", null));
+    mal.addEventListener("click", () => {
+      if (fila.querySelector(".comentario")) return;
+      const caja = document.createElement("form");
+      caja.className = "comentario";
+      const entrada = document.createElement("input");
+      entrada.type = "text"; entrada.maxLength = 500; entrada.placeholder = "¿Qué esperabas que respondiera? (opcional)";
+      const listo = document.createElement("button"); listo.type = "submit"; listo.textContent = "Guardar";
+      caja.append(entrada, listo);
+      caja.addEventListener("submit", ev => { ev.preventDefault(); enviarValoracion("incorrecta", entrada.value.trim() || null); });
+      fila.appendChild(caja);
+      entrada.focus();
+    });
+  }
+
+  async function mandar(mensaje) {
+    mensaje = mensaje.trim();
+    if (!mensaje) return;
+    agregar("yo", mensaje);
+    texto.value = "";
+    texto.disabled = enviar.disabled = true;
+    const espera = agregar("bot", "Escribiendo…");
+    espera.querySelector(".burbuja").classList.add("escribiendo");
+    const inicio = performance.now();
+    try {
+      const r = await llamar("/chat/mensajes", { sesion, texto: mensaje });
+      espera.remove();
+      const fila = agregar("bot", r.respuesta);
+      valoracion(fila, r.mensaje_id, ((performance.now() - inicio) / 1000).toFixed(1), r.estado);
+    } catch (e) {
+      espera.remove();
+      if (e.message !== "Clave incorrecta") agregar("bot", e.message, "error");
+    } finally {
+      texto.disabled = enviar.disabled = false;
+      texto.focus();
+      chat.scrollTop = chat.scrollHeight;
+    }
+  }
+
+  $("envio").addEventListener("submit", e => { e.preventDefault(); mandar(texto.value); });
+  $("sugerencias").addEventListener("click", e => {
+    if (e.target.tagName === "BUTTON" && !enviar.disabled) mandar(e.target.textContent);
+  });
+  $("nueva").addEventListener("click", () => {
+    sesion = nuevaSesion();
+    guardar(localStorage, "sesion_chat", sesion);
+    chat.replaceChildren();
+    texto.focus();
+  });
+})();
+</script>
+</body>
+</html>

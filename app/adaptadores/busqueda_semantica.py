@@ -14,7 +14,7 @@ class BusquedaSemantica:
         self.url_base = url_base.rstrip("/")
         self.modelo = modelo
 
-    def _vectorizar(self, textos: tuple[str, ...]) -> tuple[tuple[float, ...], ...]:
+    def vectorizar(self, textos: tuple[str, ...]) -> tuple[tuple[float, ...], ...]:
         solicitud = Request(
             f"{self.url_base}/api/embed",
             data=json.dumps({"model": self.modelo, "input": textos}).encode("utf-8"),
@@ -38,7 +38,7 @@ class BusquedaSemantica:
     def _vectores_fichas(
         self, fichas: tuple[str, ...]
     ) -> tuple[tuple[float, ...], ...]:
-        return self._vectorizar(fichas)
+        return self.vectorizar(fichas)
 
     def ordenar(
         self, pregunta: str, modulos: list[DatosModulo]
@@ -52,7 +52,7 @@ class BusquedaSemantica:
             for modulo in modulos
         )
         vectores = self._vectores_fichas(fichas)
-        vector_pregunta, = self._vectorizar(
+        vector_pregunta, = self.vectorizar(
             (f"task: search result | query: {pregunta}",)
         )
 

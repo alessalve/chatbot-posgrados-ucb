@@ -1,4 +1,5 @@
 import logging
+import re
 import unicodedata
 from dataclasses import dataclass
 from datetime import date
@@ -23,6 +24,7 @@ EstadoRespuesta = Literal[
     "informacion_insuficiente",
     "plan_no_encontrado",
     "convocatoria_no_disponible",
+    "aclaracion_requerida",
 ]
 
 CIERRE = "¿Tienes otra duda con la que pueda ayudarte?"
@@ -34,33 +36,89 @@ class RespuestaConsulta:
     respuesta: str
 
 
+@dataclass(frozen=True)
+class Parte:
+    """Respuesta a un solo tema, todavía sin el formato de atención.
+    Un mensaje con dos preguntas produce dos partes que se presentan juntas."""
+
+    estado: EstadoRespuesta
+    texto: str
+    # False en saludos y despedidas: ya traen su propio cierre y no responden
+    # una consulta, así que no llevan «¡Claro!» ni «¿Tienes otra duda…?».
+    con_cierre: bool = True
+
+
+def presentar_partes(partes: list[Parte], saludo: str | None = None) -> RespuestaConsulta:
+    """Da el formato de atención a una o varias partes:
+    - «¡Claro!» al inicio si la primera parte responde una consulta (o el saludo,
+      si lo hay);
+    - las aclaraciones van al final, porque terminan en una pregunta;
+    - «¿Tienes otra duda…?» al final, salvo que haya una aclaración, un saludo
+      sin consulta o una despedida."""
+    aclaraciones = [p for p in partes if p.estado == "aclaracion_requerida"]
+    otras = [p for p in partes if p.estado != "aclaracion_requerida"]
+    textos = [p.texto for p in otras + aclaraciones]
+
+    if saludo:
+        textos[0] = f"{saludo} {textos[0]}"
+    elif otras and otras[0].estado == "respondida" and otras[0].con_cierre:
+        textos[0] = f"¡Claro! {textos[0]}"
+
+    cuerpo = "\n\n".join(textos)
+    if not aclaraciones and all(p.con_cierre for p in partes):
+        cuerpo = f"{cuerpo}\n\n{CIERRE}"
+
+    if aclaraciones:
+        estado: EstadoRespuesta = "aclaracion_requerida"
+    elif any(p.estado == "respondida" for p in otras):
+        estado = "respondida"
+    else:
+        estado = otras[0].estado
+    return RespuestaConsulta(estado, cuerpo)
+
+
 def presentar(estado: EstadoRespuesta, texto: str) -> RespuestaConsulta:
-    """Da el formato de atención: saludo cuando hay respuesta y cierre siempre."""
-    if estado == "respondida":
-        texto = f"¡Claro! {texto}"
-    return RespuestaConsulta(estado, f"{texto}\n\n{CIERRE}")
+    return presentar_partes([Parte(estado, texto)])
 
 
-def convocatoria_no_disponible(
-    estado: EstadoOferta, tema: str
-) -> RespuestaConsulta | None:
+def presentar_parte(parte: Parte | None) -> RespuestaConsulta | None:
+    return None if parte is None else presentar_partes([parte])
+
+
+def convocatoria_no_disponible(estado: EstadoOferta, tema: str) -> Parte | None:
     if estado == "cancelada":
-        return presentar(
-            "convocatoria_no_disponible", "Esta versión del diplomado fue cancelada."
-        )
+        return Parte("convocatoria_no_disponible", "Esta versión del diplomado fue cancelada.")
 
     if estado == "finalizada":
-        return presentar(
-            "convocatoria_no_disponible", "Esta versión del diplomado ya finalizó."
-        )
+        return Parte("convocatoria_no_disponible", "Esta versión del diplomado ya finalizó.")
 
-    if tema == "pago_inicial" and estado in ("inscripciones_cerradas", "en_curso"):
-        return presentar(
+    if tema in ("pago_inicial", "inscripcion") and estado in (
+        "inscripciones_cerradas",
+        "en_curso",
+    ):
+        return Parte(
             "convocatoria_no_disponible",
             "Las inscripciones para esta versión del diplomado están cerradas.",
         )
 
     return None
+
+
+def unir_opciones(opciones: list[str], conjuncion: str = "y") -> str:
+    if len(opciones) == 1:
+        return opciones[0]
+    return f"{', '.join(opciones[:-1])} {conjuncion} {opciones[-1]}"
+
+
+def formatear_importe(importe: Decimal, moneda: str | None) -> str:
+    """1000.00 BOB → «Bs 1.000,00» (separadores bolivianos)."""
+    texto = f"{importe:,.2f}".translate(str.maketrans(",.", ".,"))
+    simbolo = "Bs" if moneda == "BOB" else moneda
+    return f"{simbolo} {texto}"
+
+
+def formatear_fecha(fecha: date) -> str:
+    return f"{fecha:%d/%m/%Y}"
 
 
 # --- Consultas directas: fecha de inicio y pago inicial ----------------------
@@ -84,18 +142,21 @@ class CatalogoConsultas(Protocol):
     ) -> DatosConsulta | None: ...
 
 
-def unir_opciones(opciones: list[str]) -> str:
-    if len(opciones) == 1:
-        return opciones[0]
-    return f"{', '.join(opciones[:-1])} y {opciones[-1]}"
-
-
 def atender_consulta(
     catalogo: CatalogoConsultas,
     convocatoria_id: int,
     tema: TemaConsulta,
     plan_pago: str,
 ) -> RespuestaConsulta | None:
+    return presentar_parte(resolver_consulta(catalogo, convocatoria_id, tema, plan_pago))
+
+
+def resolver_consulta(
+    catalogo: CatalogoConsultas,
+    convocatoria_id: int,
+    tema: TemaConsulta,
+    plan_pago: str,
+) -> Parte | None:
     datos = catalogo.buscar(
         convocatoria_id, plan_pago if tema == "pago_inicial" else None
     )
@@ -109,39 +170,157 @@ def atender_consulta(
 
     if tema == "inicio":
         if datos.fecha_inicio is None:
-            return presentar(
-                "informacion_insuficiente", "La fecha de inicio está por confirmar."
-            )
+            return Parte("informacion_insuficiente", "La fecha de inicio está por confirmar.")
 
-        fecha = f"{datos.fecha_inicio:%d/%m/%Y}"
+        fecha = formatear_fecha(datos.fecha_inicio)
         if datos.estado_oferta == "en_curso":
-            return presentar("respondida", f"El diplomado inició el {fecha}.")
+            return Parte("respondida", f"El diplomado inició el {fecha}.")
 
-        return presentar(
-            "respondida", f"El inicio del diplomado está programado para el {fecha}."
-        )
+        return Parte("respondida", f"El inicio del diplomado está programado para el {fecha}.")
 
     if not datos.planes_disponibles:
-        return presentar(
+        return Parte(
             "informacion_insuficiente",
             "Los planes de pago de esta versión están por confirmar.",
         )
 
     if datos.plan is None or datos.pago_inicial is None:
-        return presentar(
+        return Parte(
             "plan_no_encontrado",
             "No encontré un plan de pago con ese nombre. Los planes disponibles son: "
             f"{unir_opciones(datos.planes_disponibles)}.",
         )
 
-    importe = f"{datos.pago_inicial:,.2f}".translate(str.maketrans(",.", ".,"))
-    moneda = "Bs" if datos.moneda == "BOB" else datos.moneda
-    respuesta = f"El pago inicial del plan {datos.plan} es de {moneda} {importe}."
+    importe = formatear_importe(datos.pago_inicial, datos.moneda)
+    respuesta = f"El pago inicial del plan {datos.plan} es de {importe}."
 
     if datos.pago_requerido:
         respuesta += " Este pago es un requisito para la inscripción."
 
-    return presentar("respondida", respuesta)
+    return Parte("respondida", respuesta)
+
+
+# --- Procedimiento de inscripción ----------------------------------------------
+
+
+@dataclass(frozen=True)
+class PerfilPostulante:
+    codigo: str
+    nombre: str
+
+
+@dataclass(frozen=True)
+class PasoProcedimiento:
+    orden: int
+    instruccion: str
+    perfiles: list[str]  # vacío: aplica a todos los perfiles
+
+
+@dataclass(frozen=True)
+class PlanResumen:
+    nombre: str
+    pago_inicial: Decimal
+    moneda: str
+
+
+@dataclass(frozen=True)
+class DatosInscripcion:
+    estado_oferta: EstadoOferta
+    perfiles: list[PerfilPostulante]
+    pasos: list[PasoProcedimiento]
+    planes: list[PlanResumen]
+    formulario: str | None
+    carrera: str | None
+    director: str | None
+    agenda: str | None
+
+
+class CatalogoInscripcion(Protocol):
+    def buscar_inscripcion(self, convocatoria_id: int) -> DatosInscripcion | None: ...
+
+
+POR_CONFIRMAR = "(por confirmar)"
+MARCADOR = re.compile(r"\{(\w+)\}")
+
+
+def completar_instruccion(instruccion: str, valores: dict[str, str | None]) -> str:
+    """Reemplaza {formulario}, {planes}, etc. por los datos de sus tablas.
+    Un dato que todavía no está cargado se muestra como «(por confirmar)»."""
+
+    def reemplazar(coincidencia: re.Match[str]) -> str:
+        valor = valores.get(coincidencia.group(1))
+        if not valor:
+            logger.warning("Paso con dato faltante: {%s}", coincidencia.group(1))
+            return POR_CONFIRMAR
+        return valor
+
+    return MARCADOR.sub(reemplazar, instruccion)
+
+
+def describir_pagos_iniciales(planes: list[PlanResumen]) -> str | None:
+    if not planes:
+        return None
+    return unir_opciones(
+        [f"{formatear_importe(p.pago_inicial, p.moneda)} con el plan {p.nombre}" for p in planes],
+        conjuncion="o",
+    )
+
+
+def menu_perfiles(perfiles: list[PerfilPostulante]) -> str:
+    return "\n".join(f"{i}. {p.nombre}" for i, p in enumerate(perfiles, 1))
+
+
+def atender_inscripcion(
+    catalogo: CatalogoInscripcion,
+    convocatoria_id: int,
+    perfil: str | None,
+) -> RespuestaConsulta | None:
+    return presentar_parte(resolver_inscripcion(catalogo, convocatoria_id, perfil))
+
+
+def resolver_inscripcion(
+    catalogo: CatalogoInscripcion,
+    convocatoria_id: int,
+    perfil: str | None,
+) -> Parte | None:
+    datos = catalogo.buscar_inscripcion(convocatoria_id)
+    if datos is None:
+        return None
+
+    no_disponible = convocatoria_no_disponible(datos.estado_oferta, "inscripcion")
+    if no_disponible is not None:
+        return no_disponible
+
+    elegido = next((p for p in datos.perfiles if p.codigo == perfil), None)
+    if elegido is None:
+        return Parte(
+            "aclaracion_requerida",
+            "Para indicarte los pasos, ¿cómo te vas a inscribir?\n"
+            f"{menu_perfiles(datos.perfiles)}",
+        )
+
+    pasos = [p for p in datos.pasos if not p.perfiles or elegido.codigo in p.perfiles]
+    if not pasos:
+        return Parte(
+            "informacion_insuficiente",
+            "Los pasos de inscripción de esta versión están por confirmar.",
+        )
+
+    valores = {
+        "formulario": datos.formulario,
+        "agenda": datos.agenda,
+        "director": datos.director,
+        "carrera": datos.carrera,
+        "planes": describir_pagos_iniciales(datos.planes),
+    }
+    lista = "\n".join(
+        f"{numero}. {completar_instruccion(paso.instruccion, valores)}"
+        for numero, paso in enumerate(pasos, 1)
+    )
+    return Parte(
+        "respondida",
+        f"Estos son los pasos para inscribirte con el perfil «{elegido.nombre}»:\n\n{lista}",
+    )
 
 
 # --- Consultas académicas con RAG --------------------------------------------
@@ -243,6 +422,31 @@ def atender_consulta_academica(
     umbral_similitud: float,
     maximo_fichas: int,
 ) -> RespuestaConsulta | None:
+    return presentar_parte(
+        resolver_consulta_academica(
+            catalogo,
+            generador,
+            convocatoria_id,
+            orden,
+            pregunta,
+            buscador=buscador,
+            umbral_similitud=umbral_similitud,
+            maximo_fichas=maximo_fichas,
+        )
+    )
+
+
+def resolver_consulta_academica(
+    catalogo: CatalogoAcademico,
+    generador: GeneradorAcademico,
+    convocatoria_id: int,
+    orden: int | None,
+    pregunta: str,
+    *,
+    buscador: BuscadorModulos,
+    umbral_similitud: float,
+    maximo_fichas: int,
+) -> Parte | None:
     estado = catalogo.estado_convocatoria(convocatoria_id)
     if estado is None:
         return None
@@ -253,7 +457,7 @@ def atender_consulta_academica(
 
     pregunta = " ".join(pregunta.strip().strip("¿?¡!").split())
     if not pregunta:
-        return presentar("informacion_insuficiente", SIN_PREGUNTA)
+        return Parte("informacion_insuficiente", SIN_PREGUNTA)
 
     # 1. Recuperación: qué fichas se le muestran al modelo.
     if orden is None:
@@ -267,7 +471,7 @@ def atender_consulta_academica(
     fichas = [f for f in fichas if f.descripcion and f.descripcion.strip()]
     if not fichas:
         logger.info("Sin fichas sobre el umbral para: %s", pregunta)
-        return presentar("informacion_insuficiente", FUERA_DE_ALCANCE)
+        return Parte("informacion_insuficiente", FUERA_DE_ALCANCE)
 
     # 2. Generación: el modelo elige la ficha, cita la evidencia y redacta.
     redaccion = generador.redactar(pregunta, fichas)
@@ -287,9 +491,9 @@ def atender_consulta_academica(
 
     if motivo is not None or elegida is None:
         logger.info("Respuesta académica descartada: %s", motivo)
-        return presentar("informacion_insuficiente", SIN_EVIDENCIA)
+        return Parte("informacion_insuficiente", SIN_EVIDENCIA)
 
-    return presentar(
+    return Parte(
         "respondida",
         f"{presentar_modulo(elegida)} {redaccion.explicacion.strip()}",
     )
