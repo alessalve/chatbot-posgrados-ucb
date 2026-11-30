@@ -18,3 +18,4 @@ migraciones/06_interesados_y_consultas_derivadas.sql
 datos/04_fuente_modulos_v5.sql
 migraciones/07_descuentos.sql
 migraciones/08_seguridad_y_auditoria.sql
+migraciones/09_inscripciones_invitaciones_y_planillas.sql
