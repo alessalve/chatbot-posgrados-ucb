@@ -28,7 +28,8 @@ class RegistroConversacionesPostgres:
                 return cursor.execute(
                     """
                     SELECT id, convocatoria_id, perfil, pendiente,
-                           temas_pendientes, texto_pendiente
+                           temas_pendientes, texto_pendiente, canal,
+                           identificador_externo AS identificador, interesado_id
                     FROM conversaciones
                     WHERE canal = %s AND identificador_externo = %s AND cerrada_en IS NULL
                     """,
@@ -42,7 +43,7 @@ class RegistroConversacionesPostgres:
                 UPDATE conversaciones
                 SET convocatoria_id = %s, perfil = %s, pendiente = %s,
                     temas_pendientes = %s, texto_pendiente = %s,
-                    ultimo_mensaje_en = now()
+                    interesado_id = %s, ultimo_mensaje_en = now()
                 WHERE id = %s
                 """,
                 (
@@ -51,6 +52,7 @@ class RegistroConversacionesPostgres:
                     conversacion.pendiente,
                     conversacion.temas_pendientes,
                     conversacion.texto_pendiente,
+                    conversacion.interesado_id,
                     conversacion.id,
                 ),
             )

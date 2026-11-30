@@ -6,6 +6,7 @@ import logging
 from app.aplicacion.consultas.indice_modulos import IndiceModulos
 from app.aplicacion.puertos import BuscadorModulos, CatalogoAcademico, GeneradorAcademico
 from app.aplicacion.respuestas import (
+    Derivacion,
     Parte,
     RespuestaConsulta,
     convocatoria_no_disponible,
@@ -16,11 +17,19 @@ from app.dominio.academico import DatosModulo, revisar_redaccion
 logger = logging.getLogger(__name__)
 
 SIN_PREGUNTA = "Escribe tu pregunta sobre los contenidos del diplomado."
+# Ningún módulo se parece a la pregunta: suele ser un tema ajeno al diplomado
+# («¿hay estacionamiento?»), así que no se deriva automáticamente, pero se ofrece.
 FUERA_DE_ALCANCE = (
     "No encontré información sobre eso en los contenidos de los módulos del "
     "diplomado. Puedo ayudarte con lo que se aborda en cada módulo, la fecha de "
-    "inicio o los planes de pago."
+    "inicio o los planes de pago. Si necesitas que una persona te responda, escribe "
+    "«quiero hablar con una persona»."
 )
+# Hay módulos relacionados, pero sus descripciones no permiten confirmar la respuesta:
+# la consulta queda fuera del límite del chatbot y corresponde al responsable académico.
+# En el chat se deriva (ver aplicacion/chat/seguimiento.py); este texto es para el
+# endpoint de diagnóstico, que no deriva.
+DERIVAR_ACADEMICA = Derivacion("fuera_de_limite", "academica")
 SIN_EVIDENCIA = (
     "Las descripciones de los módulos no detallan eso, así que no puedo "
     "confirmarlo. Puedo contarte de qué trata cada módulo o ayudarte con la fecha "
@@ -126,7 +135,7 @@ def resolver_consulta_academica(
     elegida, motivo = revisar_redaccion(redaccion, fichas)
     if elegida is None:
         logger.info("Respuesta académica descartada: %s", motivo)
-        return Parte("informacion_insuficiente", SIN_EVIDENCIA)
+        return Parte("informacion_insuficiente", SIN_EVIDENCIA, derivacion=DERIVAR_ACADEMICA)
 
     return Parte(
         "respondida",

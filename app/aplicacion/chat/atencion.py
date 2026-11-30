@@ -12,7 +12,15 @@ from dataclasses import dataclass, field
 from time import perf_counter
 from typing import Literal
 
+from app.aplicacion.chat.seguimiento import (
+    aplicar_derivaciones,
+    registrar_interes,
+    responder_datos_contacto,
+)
+from app.aplicacion.chat.temas import INTERES_FUTURO
 from app.aplicacion.chat.turnos import Turnos
+from app.aplicacion.respuestas import Derivacion
+from app.aplicacion.texto import sin_tildes
 from app.aplicacion.errores import BusquedaNoDisponible, GeneracionNoDisponible
 from app.aplicacion.chat.interpretacion import (
     detectar_docentes,
@@ -49,6 +57,7 @@ from app.aplicacion.puertos import (
     ClasificadorTemas,
     GeneradorAcademico,
     RegistroConversaciones,
+    RegistroInteresados,
 )
 from app.aplicacion.respuestas import Parte, presentar_partes
 from app.dominio.conversacion import Conversacion
@@ -57,7 +66,8 @@ logger = logging.getLogger(__name__)
 
 CAPACIDADES = (
     "Puedo ayudarte con información general, a quién está dirigido, fechas, modalidad, "
-    "inversión y formas de pago, pasos de inscripción, docentes y contenidos de los módulos."
+    "inversión y formas de pago, pasos de inscripción, docentes y contenidos de los módulos. "
+    "Si necesitas a una persona, derivo tu consulta al coordinador de posgrado."
 )
 NO_ENTENDIDO = f"No estoy seguro de haber entendido tu consulta. {CAPACIDADES}"
 NUMERO_SIN_OPCIONES = f"No tengo opciones pendientes para elegir con un número. {CAPACIDADES}"
@@ -82,6 +92,7 @@ class ServiciosChat:
     clasificador: ClasificadorTemas
     buscador: BuscadorModulos
     generador: GeneradorAcademico
+    interesados: RegistroInteresados
     umbral_tema: float
     umbral_similitud: float
     maximo_fichas: int
@@ -207,6 +218,13 @@ RESPUESTAS_POR_TEMA: dict[str, RespuestaTema] = {
     "descuentos": responder_descuentos,
     "inscripcion": responder_inscripcion,
     "contenido": responder_contenido,
+    "atencion_humana": lambda s, conversacion, ficha, texto: Parte(
+        "derivada", "", derivacion=Derivacion("atencion_humana", "general")
+    ),
+    "registrar_interes": lambda s, conversacion, ficha, texto: registrar_interes(
+        s.interesados, conversacion, ficha.convocatoria_id,
+        "futura" if INTERES_FUTURO.search(sin_tildes(texto)) else "actual",
+    ),
 }
 
 
@@ -225,9 +243,18 @@ def responder_tema(
 
 
 def responder(
+    s: ServiciosChat, conversacion: Conversacion, texto: str, mensaje_id: int | None = None
+) -> tuple[list[Parte], list[str], str | None]:
+    """Decide la respuesta. Devuelve las partes, los temas atendidos y el saludo.
+    `mensaje_id` es el mensaje entrante: una consulta derivada lo guarda como origen."""
+    partes, temas, saludo = decidir(s, conversacion, texto)
+    partes = aplicar_derivaciones(s.interesados, conversacion, partes, texto, mensaje_id, temas)
+    return partes, temas, saludo
+
+
+def decidir(
     s: ServiciosChat, conversacion: Conversacion, texto: str
 ) -> tuple[list[Parte], list[str], str | None]:
-    """Decide la respuesta. Devuelve las partes, los temas atendidos y el saludo."""
     vigentes = s.oferta.listar_vigentes()
     temas: list[str] = []
     consulta = texto
@@ -235,6 +262,15 @@ def responder(
     respondio_pregunta = False
 
     # 1. ¿Responde a una pregunta que hizo el chatbot?
+    if conversacion.pendiente == "datos_contacto":
+        intenciones, _ = conversacion.resolver_pendiente()
+        partes = responder_datos_contacto(
+            s.interesados, conversacion, texto, intenciones[0] if intenciones else "derivacion"
+        )
+        if partes is not None:
+            return partes, ["datos_contacto"], None
+        # No eran datos de contacto: se atiende como un mensaje nuevo.
+
     if conversacion.pendiente == "convocatoria":
         temas_previos, texto_previo = conversacion.resolver_pendiente()
         if numero is not None and 1 <= numero <= len(vigentes):
@@ -353,9 +389,9 @@ def atender_mensaje(
     # lo que guardó el primero (por ejemplo, el programa que eligió).
     with s.turnos.turno(f"{canal}:{identificador}"):
         conversacion = s.registro.abrir(canal, identificador)
-        s.registro.guardar_mensaje(conversacion.id, "entrante", texto)
+        entrante_id = s.registro.guardar_mensaje(conversacion.id, "entrante", texto)
 
-        partes, temas, saludo = responder(s, conversacion, texto)
+        partes, temas, saludo = responder(s, conversacion, texto, entrante_id)
         respuesta = presentar_partes(partes, saludo)
 
         s.registro.actualizar(conversacion)

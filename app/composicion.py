@@ -17,6 +17,7 @@ from app.adaptadores.salida.postgres.academico import AcademicoPostgres
 from app.adaptadores.salida.postgres.conexion import fabrica_conexiones
 from app.adaptadores.salida.postgres.conversaciones import RegistroConversacionesPostgres
 from app.adaptadores.salida.postgres.inscripcion import InscripcionPostgres
+from app.adaptadores.salida.postgres.interesados import InteresadosPostgres
 from app.adaptadores.salida.postgres.oferta import OfertaPostgres
 from app.aplicacion.chat.atencion import ServiciosChat
 from app.aplicacion.chat.temas import EJEMPLOS_TEMAS
@@ -75,6 +76,7 @@ def construir(config: Configuracion) -> Componentes:
         clasificador=clasificador,
         buscador=buscador,
         generador=generador,
+        interesados=InteresadosPostgres(conectar),
         umbral_tema=config.umbral_tema,
         umbral_similitud=config.umbral_similitud,
         maximo_fichas=config.maximo_fichas,

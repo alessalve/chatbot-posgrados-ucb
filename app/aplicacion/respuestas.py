@@ -11,7 +11,18 @@ EstadoRespuesta = Literal[
     "plan_no_encontrado",
     "convocatoria_no_disponible",
     "aclaracion_requerida",
+    "derivada",
 ]
+
+
+@dataclass(frozen=True)
+class Derivacion:
+    """La consulta no se responde dentro de los límites del chatbot: corresponde a una
+    persona. motivo: fuera_de_limite (no está autorizado a responderla) o
+    atencion_humana (la persona lo pidió). area: a quién le toca."""
+
+    motivo: Literal["fuera_de_limite", "atencion_humana"]
+    area: Literal["academica", "administrativa", "general"]
 
 CIERRE = "¿Tienes otra duda con la que pueda ayudarte?"
 
@@ -32,6 +43,9 @@ class Parte:
     # False en saludos y despedidas: ya traen su propio cierre y no responden
     # una consulta, así que no llevan «¿Tienes otra duda…?».
     con_cierre: bool = True
+    # Si está presente, el chat registra una consulta para una persona (ver
+    # aplicacion/chat/seguimiento.py). Los demás usos de la parte la ignoran.
+    derivacion: Derivacion | None = None
 
 
 def presentar_partes(partes: list[Parte], saludo: str | None = None) -> RespuestaConsulta:
@@ -51,8 +65,11 @@ def presentar_partes(partes: list[Parte], saludo: str | None = None) -> Respuest
     if not aclaraciones and all(p.con_cierre for p in partes):
         cuerpo = f"{cuerpo}\n\n{CIERRE}"
 
-    if aclaraciones:
-        estado: EstadoRespuesta = "aclaracion_requerida"
+    # Una derivación se registra como tal aunque además se pidan los datos de contacto.
+    if any(p.estado == "derivada" for p in partes):
+        estado: EstadoRespuesta = "derivada"
+    elif aclaraciones:
+        estado = "aclaracion_requerida"
     elif any(p.estado == "respondida" for p in otras):
         estado = "respondida"
     else:

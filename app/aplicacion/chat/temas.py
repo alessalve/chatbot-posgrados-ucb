@@ -115,6 +115,13 @@ EJEMPLOS_TEMAS: dict[str, list[str]] = {
 PATRONES_TEMAS: dict[str, re.Pattern[str]] = {
     tema: re.compile(patron)
     for tema, patron in {
+        # Pedidos de una persona y de aviso: primero, porque piden una acción, no un dato
+        # («quiero hablar con alguien sobre el precio» no es una pregunta de inversión).
+        "atencion_humana": r"\b(hablar|comunicarme|conversar|contactarme) con (una persona|alguien|"
+        r"un asesor|una asesora|el coordinador|la coordinadora|un humano|una humana)\b"
+        r"|\batencion (humana|personalizada)\b|\bquiero (un|una) (asesor|asesora|persona)\b",
+        "registrar_interes": r"\b(avis(ar|e|en|arme|enme)|contact(en|enme))\b"
+        r"|\bme (interesa|gustaria) (la )?(proxima|siguiente|nueva) (version|convocatoria)\b",
         "programas": r"\b(que|cuales|otros|mas) (diplomados|programas|maestrias|posgrados|cursos)\b"
         r"|\b(diplomados?|programas?|maestrias?|posgrados?) (hay|tienen|ofrecen|disponibles)\b",
         "publico_objetivo": r"\b(dirigido|para quien(es)? es|que perfil|"
@@ -148,4 +155,7 @@ SALUDO = re.compile(
 
 # Saludo y despedida solo se aceptan por regla. Con embeddings, un texto corto sin
 # relación («1», un apellido) se parece a «hola» o «gracias» más que a otro tema.
-TEMAS_SOLO_POR_REGLA = frozenset({"saludo", "despedida"})
+TEMAS_SOLO_POR_REGLA = frozenset({"saludo", "despedida", "atencion_humana", "registrar_interes"})
+
+# Un interés en la versión siguiente, no en la que está abierta.
+INTERES_FUTURO = re.compile(r"\b(proxima|siguiente|nueva|otra) (version|convocatoria)\b")

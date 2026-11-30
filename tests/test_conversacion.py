@@ -168,7 +168,38 @@ class Generador:
         return RedaccionAcademica(True, 1, "el desarrollo seguro del software", "Sí, verás desarrollo seguro.")
 
 
-def servicios(vigentes=(CIBER,), similitud=0.1, generador=None, registro=None):
+class Interesados:
+    """Doble en memoria de RegistroInteresados: guarda lo que se registraría."""
+
+    def __init__(self):
+        self.contactos: dict[str, dict] = {}
+        self.intereses: list[tuple] = []
+        self.consultas: list[dict] = []
+
+    def guardar_contacto(self, nombres, telefono, canal):
+        contacto = self.contactos.setdefault(telefono, {"id": len(self.contactos) + 1})
+        contacto.update(nombres=nombres, canal=canal)
+        return contacto["id"]
+
+    def registrar_interes(self, interesado_id, convocatoria_id, perfil, momento):
+        self.intereses.append((interesado_id, convocatoria_id, perfil, momento))
+
+    def crear_consulta(self, conversacion_id, mensaje_id, interesado_id, convocatoria_id,
+                       pregunta, contexto, motivo, area):
+        self.consultas.append(dict(conversacion_id=conversacion_id, mensaje_id=mensaje_id,
+                                   interesado_id=interesado_id, pregunta=pregunta, motivo=motivo, area=area))
+        return len(self.consultas)
+
+    def vincular_consultas(self, conversacion_id, interesado_id):
+        vinculadas = 0
+        for consulta in self.consultas:
+            if consulta["conversacion_id"] == conversacion_id and consulta["interesado_id"] is None:
+                consulta["interesado_id"] = interesado_id
+                vinculadas += 1
+        return vinculadas
+
+
+def servicios(vigentes=(CIBER,), similitud=0.1, generador=None, registro=None, interesados=None):
     catalogo = Catalogo(list(vigentes))
     return ServiciosChat(
         registro=registro or Registro(),
@@ -178,6 +209,7 @@ def servicios(vigentes=(CIBER,), similitud=0.1, generador=None, registro=None):
         clasificador=Clasificador(),
         buscador=Buscador(similitud),
         generador=generador or Generador(),
+        interesados=interesados or Interesados(),
         umbral_tema=0.7,
         umbral_similitud=0.2,
         maximo_fichas=3,

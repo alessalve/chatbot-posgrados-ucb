@@ -9,6 +9,7 @@ Uso, desde la raíz del repositorio, con Ollama activo:
 """
 
 import sys
+from dataclasses import replace
 
 from app.aplicacion.chat.atencion import responder
 from app.aplicacion.chat.interpretacion import detectar_temas
@@ -17,7 +18,25 @@ from app.composicion import construir
 from app.configuracion import cargar_configuracion
 
 config = cargar_configuracion()
-servicios_chat = construir(config).chat
+
+
+class SinRegistro:
+    """La evaluación no escribe en la base: las derivaciones y los contactos se descartan."""
+
+    def guardar_contacto(self, *args):
+        return 0
+
+    def registrar_interes(self, *args):
+        pass
+
+    def crear_consulta(self, *args):
+        return 0
+
+    def vincular_consultas(self, *args):
+        return 0
+
+
+servicios_chat = replace(construir(config).chat, interesados=SinRegistro())
 umbral_tema = config.umbral_tema
 
 # (mensaje, temas esperados). [] = ningún tema sobre el umbral.

@@ -171,3 +171,60 @@ def detectar_docentes(texto: str, ficha: FichaConvocatoria) -> list[str]:
             if distintivas & del_mensaje and docente not in nombrados:
                 nombrados.append(docente)
     return nombrados
+
+
+# --- Datos de contacto -------------------------------------------------------------------
+
+NUMERO = re.compile(r"\+?\d[\d\s\-.()]{6,18}\d")
+
+
+def extraer_telefono(texto: str) -> str | None:
+    """Celular en formato internacional (+591…). Ocho dígitos que empiezan con 6 o 7
+    son un celular boliviano; con «+», se acepta el código de cualquier país."""
+    for coincidencia in NUMERO.finditer(texto):
+        escrito = coincidencia.group(0).strip()
+        digitos = re.sub(r"\D", "", escrito)
+        if escrito.startswith("+"):
+            if 8 <= len(digitos) <= 15 and digitos[0] != "0":
+                return f"+{digitos}"
+        elif len(digitos) == 8 and digitos[0] in "67":
+            return f"+591{digitos}"
+        elif len(digitos) == 11 and digitos.startswith("591") and digitos[3] in "67":
+            return f"+{digitos}"
+    return None
+
+
+RELLENO_CONTACTO = re.compile(
+    r"\b(mi nombre es|me llamo|soy|mi (numero|celular|cel|whatsapp)( es)?|numero|celular|cel|"
+    r"whatsapp|telefono|es|y|mi)\b"
+)
+# Palabras que nunca son un nombre: respuestas breves y perfiles.
+NO_SON_NOMBRE = {"hola", "gracias", "no", "si", "ok", "bueno", "claro", "listo",
+                 "egresado", "egresada", "alumni", "estudiante", "externo", "externa"}
+
+
+def extraer_nombre(texto: str) -> str | None:
+    """Nombre de la persona en una respuesta como «Ana Pérez, 71234567» o «me llamo Ana».
+    Una pregunta o un tema reconocido no es un nombre: es una consulta nueva."""
+    if "?" in texto or tema_por_regla(texto) is not None:
+        return None
+    sin_numero = NUMERO.sub(" ", texto)
+    restante = RELLENO_CONTACTO.sub(" ", sin_tildes(sin_numero))
+    # Se toman las palabras del texto original (con sus tildes) que sobrevivieron.
+    conservar = set(re.findall(r"[a-z]+", restante))
+    partes = [p for p in re.findall(r"[^\W\d_]+", sin_numero) if sin_tildes(p) in conservar]
+    if not 1 <= len(partes) <= 6 or any(sin_tildes(p) in NO_SON_NOMBRE for p in partes):
+        return None
+    return " ".join(
+        p.lower() if i and sin_tildes(p) in PALABRAS_COMUNES_NOMBRES else p[:1].upper() + p[1:]
+        for i, p in enumerate(partes)
+    )
+
+
+DECLINA = {"no", "no gracias", "prefiero no", "mejor no", "no quiero", "ahora no", "no por ahora",
+           "no gracias prefiero no"}
+
+
+def declina_datos(texto: str) -> bool:
+    """«No», «no, gracias», «prefiero no»: la persona no quiere dejar sus datos."""
+    return " ".join(palabras(texto)) in DECLINA
