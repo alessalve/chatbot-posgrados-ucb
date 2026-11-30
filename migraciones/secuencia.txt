@@ -1,0 +1,16 @@
+# Orden en que se aplican las migraciones y las cargas de datos.
+# scripts/migrar.py sigue esta lista y registra cada archivo en la tabla
+# migraciones_aplicadas. Para agregar una migración: crear el archivo y anotarlo
+# al final. Nunca editar ni reordenar un archivo ya aplicado.
+#
+# Las cargas se intercalan porque algunas migraciones exigen datos previos
+# (por ejemplo, la 06 hace obligatorio el departamento que asigna la carga 03).
+
+migraciones/01_catalogo_academico.sql
+migraciones/02_pagos.sql
+migraciones/03_docentes.sql
+datos/01_ciberseguridad_v5.sql
+datos/02_docentes_ciberseguridad_v5.sql
+migraciones/04_inscripcion_e_informacion.sql
+datos/03_inscripcion_ciberseguridad_v5.sql
+migraciones/05_conversaciones.sql

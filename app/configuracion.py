@@ -14,8 +14,13 @@ class Configuracion:
     postgres_host: str
     postgres_puerto: str
     postgres_base: str
+    # Dueño del esquema: lo usa scripts/migrar.py para crear y modificar tablas.
     postgres_usuario: str
     postgres_contrasena: str
+    # Usuario de la aplicación, con permisos mínimos (migración 08). Si no se define,
+    # la aplicación usa el dueño del esquema.
+    postgres_usuario_app: str
+    postgres_contrasena_app: str
     ollama_url: str
     ollama_modelo: str
     ollama_modelo_embeddings: str
@@ -59,6 +64,8 @@ def cargar_configuracion(raiz: Path = RAIZ) -> Configuracion:
         postgres_base=obligatorio("POSTGRES_DB"),
         postgres_usuario=obligatorio("POSTGRES_USER"),
         postgres_contrasena=obligatorio("POSTGRES_PASSWORD"),
+        postgres_usuario_app=texto("POSTGRES_APP_USER", ""),
+        postgres_contrasena_app=texto("POSTGRES_APP_PASSWORD", ""),
         ollama_url=texto("OLLAMA_URL", "http://127.0.0.1:11434"),
         ollama_modelo=texto("OLLAMA_MODELO", "qwen3.5:4b"),
         ollama_modelo_embeddings=texto("OLLAMA_MODELO_EMBEDDINGS", "embeddinggemma"),
