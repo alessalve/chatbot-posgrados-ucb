@@ -41,8 +41,8 @@ class Componentes:
 
 
 def construir(config: Configuracion) -> Componentes:
-    # La aplicación usa su propio usuario, sin permisos para cambiar el esquema ni la
-    # auditoría; mientras no esté configurado, usa el dueño del esquema.
+    # La aplicación usa su propio usuario, sin permisos para cambiar el esquema ni
+    # borrar datos; mientras no esté configurado, usa el dueño del esquema.
     usar_app = bool(config.postgres_usuario_app and config.postgres_contrasena_app)
     conectar = fabrica_conexiones(
         config.postgres_host,

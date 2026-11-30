@@ -79,31 +79,12 @@ def test_una_asignacion_no_se_repite_y_tiene_un_solo_alcance(bd):
                        "VALUES (%s, %s, 'coordinador', %s, %s)", (persona, depto, carrera, programa))
 
 
-# --- Auditoría ---------------------------------------------------------------------------
+# --- Sin auditoría (migración 12) ----------------------------------------------------------
 
 
-def test_modificar_exige_motivo(bd):
-    persona = usuario(bd)
-    insertar = ("INSERT INTO auditoria (tabla, registro_id, accion, datos_antes, datos_despues, motivo, usuario_id) "
-                "VALUES ('convocatorias', 1, 'modificar', '{\"fecha_inicio_programada\": \"2026-11-24\"}', "
-                "'{\"fecha_inicio_programada\": \"2026-12-01\"}', %s, %s)")
-    assert rechaza(bd, insertar, (None, persona))
-    assert rechaza(bd, insertar, ("  ", persona))
-    assert not rechaza(bd, insertar, ("Postergación para alcanzar el mínimo de inscritos", persona))
-
-
-def test_eliminar_datos_personales_no_guarda_los_datos(bd):
-    persona = usuario(bd)
-    assert rechaza(bd, "INSERT INTO auditoria (tabla, registro_id, accion, datos_antes, usuario_id) "
-                       "VALUES ('interesados', 1, 'eliminar_datos_personales', '{\"telefono\": \"+59100000001\"}', %s)", (persona,))
-
-
-def test_auditoria_de_tablas_con_clave_de_texto(bd):
-    persona = usuario(bd)
-    assert not rechaza(bd, "INSERT INTO auditoria (tabla, registro_clave, accion, usuario_id) "
-                           "VALUES ('perfiles_postulante', 'alumni', 'crear', %s)", (persona,))
-    assert rechaza(bd, "INSERT INTO auditoria (tabla, registro_id, registro_clave, accion, usuario_id) "
-                       "VALUES ('perfiles_postulante', 1, 'alumni', 'crear', %s)", (persona,))
+def test_la_auditoria_de_cambios_ya_no_existe(bd):
+    # Decisión del 30/11/2026: la edición desde el panel no registra quién ni por qué.
+    assert bd.execute("SELECT to_regclass('auditoria')").fetchone()[0] is None
 
 
 # --- Permisos del rol de la aplicación ----------------------------------------------------
@@ -111,23 +92,17 @@ def test_auditoria_de_tablas_con_clave_de_texto(bd):
 
 @pytest.fixture
 def como_aplicacion(bd):
-    persona = usuario(bd)
-    bd.execute("INSERT INTO auditoria (tabla, registro_id, accion, usuario_id) VALUES ('convocatorias', 1, 'crear', %s)", (persona,))
     bd.execute("SET LOCAL ROLE chatbot_aplicacion")
     return bd
 
 
-def test_la_aplicacion_atiende_el_chat(como_aplicacion):
+def test_la_aplicacion_atiende_el_chat_y_edita(como_aplicacion):
     bd = como_aplicacion
     assert not rechaza(bd, "INSERT INTO conversaciones (canal, identificador_externo) VALUES ('web', 'sesion-permisos')")
-    assert not rechaza(bd, "UPDATE convocatorias SET horario_general = horario_general")
-    assert not rechaza(bd, "INSERT INTO auditoria (tabla, registro_id, accion, usuario_id) "
-                           "SELECT 'convocatorias', 1, 'crear', id FROM usuarios LIMIT 1")
+    assert not rechaza(bd, "UPDATE convocatorias SET horario_general = horario_general, version = version + 1")
 
 
 @pytest.mark.parametrize("operacion", [
-    "UPDATE auditoria SET motivo = 'borrar huellas'",
-    "DELETE FROM auditoria",
     "DELETE FROM convocatorias",
     "DELETE FROM mensajes",
     "TRUNCATE conversaciones",

@@ -21,3 +21,4 @@ migraciones/08_seguridad_y_auditoria.sql
 migraciones/09_inscripciones_invitaciones_y_planillas.sql
 migraciones/10_responsable_publica.sql
 migraciones/11_derivacion_en_el_chat.sql
+migraciones/12_sin_auditoria.sql
