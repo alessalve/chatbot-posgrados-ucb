@@ -59,6 +59,9 @@ def bd(crear_base, base_migrada) -> Iterator[psycopg.Connection]:
     """Conexión a la base migrada. Todo lo que haga la prueba se revierte al final."""
     config, _ = crear_base
     conexion = conectar(config, base_migrada)
+    # Abre la transacción exterior desde el principio: así cada `transaction()` de la
+    # prueba es un punto de guardado y nada llega a confirmarse en la base compartida.
+    conexion.execute("SELECT 1")
     try:
         yield conexion
     finally:

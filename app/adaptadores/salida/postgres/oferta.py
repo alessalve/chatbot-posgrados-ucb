@@ -7,6 +7,7 @@ from app.aplicacion.modelos import (
     ConvocatoriaVigente,
     CuentaBancaria,
     DatosConsulta,
+    Descuento,
     FichaConvocatoria,
     ModuloResumen,
     PlanDetalle,
@@ -98,6 +99,32 @@ class OfertaPostgres:
                     (convocatoria_id,),
                 ).fetchall()
 
+            # Descuentos que alcanzan a esta convocatoria: los propios, los de su tipo
+            # de programa y los generales. Si hay varios del mismo tipo para un perfil,
+            # gana el más específico (el primero en este orden).
+            with conexion.cursor(row_factory=class_row(Descuento)) as cursor:
+                encontrados = cursor.execute(
+                    """
+                    SELECT d.tipo_descuento AS tipo, d.perfil, pp.nombre AS perfil_nombre,
+                           d.porcentaje, d.es_grupal, d.minimo_personas, d.condiciones
+                    FROM descuentos d
+                    JOIN perfiles_postulante pp ON pp.codigo = d.perfil
+                    JOIN convocatorias c ON c.id = %s
+                    JOIN programas p ON p.id = c.programa_id
+                    WHERE d.vigente
+                      AND (d.convocatoria_id = c.id
+                           OR (d.convocatoria_id IS NULL
+                               AND (d.tipo_programa IS NULL OR d.tipo_programa = p.tipo)))
+                    ORDER BY pp.orden, d.convocatoria_id IS NULL, d.tipo_programa IS NULL, d.id
+                    """,
+                    (convocatoria_id,),
+                ).fetchall()
+        descuentos, vistos = [], set()
+        for descuento in encontrados:
+            if (descuento.perfil, descuento.tipo) not in vistos:
+                vistos.add((descuento.perfil, descuento.tipo))
+                descuentos.append(descuento)
+
         (id_, programa, version, estado, resumen, aprendizajes, modalidad,
          descripcion_modalidad, inicio, fin, horario, publico_objetivo) = fila
         return FichaConvocatoria(
@@ -116,6 +143,7 @@ class OfertaPostgres:
             planes=planes,
             cuentas=cuentas,
             publico_objetivo=publico_objetivo,
+            descuentos=descuentos,
         )
 
     def buscar(

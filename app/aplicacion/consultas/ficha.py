@@ -6,10 +6,11 @@ Son funciones puras: se prueban sin base de datos.
 
 from decimal import Decimal
 
-from app.aplicacion.formato import formatear_fecha, formatear_importe
+from app.aplicacion.formato import formatear_fecha, formatear_importe, formatear_porcentaje
 from app.aplicacion.modelos import (
     ConvocatoriaVigente,
     CuentaBancaria,
+    Descuento,
     FichaConvocatoria,
     ModuloResumen,
     PlanDetalle,
@@ -198,3 +199,37 @@ def describir_programas(vigentes: list[ConvocatoriaVigente]) -> Parte:
         )
     lineas = "\n".join(f"{i}. {v.programa} ({v.numero_version}.ª versión)" for i, v in enumerate(vigentes, 1))
     return Parte("respondida", f"Estos son los programas con inscripciones abiertas:\n{lineas}")
+
+
+DESCUENTOS_POR_CONFIRMAR = "Las condiciones de descuento para esta versión están por confirmar."
+# Decisión del 30/11/2026: se informa el porcentaje; el monto final no se calcula.
+AVISO_MONTO = "El coordinador te confirma el monto final al inscribirte."
+
+
+def describir_descuento(descuento: Descuento, con_perfil: bool) -> str:
+    texto = f"{descuento.tipo}: {formatear_porcentaje(descuento.porcentaje)} de descuento"
+    if con_perfil:
+        texto = f"{descuento.perfil_nombre}, {texto[0].lower()}{texto[1:]}"
+    if descuento.es_grupal:
+        texto += f", para grupos de al menos {descuento.minimo_personas} personas"
+    texto += "."
+    if descuento.condiciones:
+        texto += f" {descuento.condiciones.strip()}"
+    return f"• {texto}"
+
+
+def describir_descuentos(ficha: FichaConvocatoria, perfil: str | None) -> Parte:
+    """Descuentos del perfil de la persona si se conoce; si no, todos los vigentes."""
+    if not ficha.descuentos:
+        return Parte("informacion_insuficiente", DESCUENTOS_POR_CONFIRMAR)
+
+    propios = [d for d in ficha.descuentos if d.perfil == perfil]
+    if propios:
+        lineas = "\n".join(describir_descuento(d, con_perfil=False) for d in propios)
+        texto = f"Con el perfil «{propios[0].perfil_nombre}» tienes estos descuentos:\n{lineas}"
+    else:
+        lineas = "\n".join(describir_descuento(d, con_perfil=True) for d in ficha.descuentos)
+        texto = f"Estos son los descuentos vigentes según tu perfil:\n{lineas}"
+        if perfil is not None:
+            texto = f"No hay descuentos registrados para tu perfil. {texto}"
+    return Parte("respondida", f"{texto}\n{AVISO_MONTO}")

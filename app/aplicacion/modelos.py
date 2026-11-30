@@ -1,7 +1,7 @@
 """Modelos de lectura: los datos que los puertos devuelven, ya preparados para
 responder. No tienen reglas; las reglas están en app/dominio/."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
 
@@ -80,6 +80,17 @@ class CuentaBancaria:
 
 
 @dataclass(frozen=True)
+class Descuento:
+    tipo: str
+    perfil: str
+    perfil_nombre: str
+    porcentaje: Decimal
+    es_grupal: bool
+    minimo_personas: int | None
+    condiciones: str | None
+
+
+@dataclass(frozen=True)
 class FichaConvocatoria:
     convocatoria_id: int
     programa: str
@@ -96,6 +107,7 @@ class FichaConvocatoria:
     planes: list[PlanDetalle]
     cuentas: list[CuentaBancaria]
     publico_objetivo: str | None = None
+    descuentos: list[Descuento] = field(default_factory=list)
 
 
 @dataclass(frozen=True)

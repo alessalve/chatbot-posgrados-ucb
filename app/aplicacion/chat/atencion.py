@@ -33,6 +33,7 @@ from app.aplicacion.consultas.ficha import (
     describir_malla,
     describir_medios_pago,
     describir_modalidad,
+    describir_descuentos,
     describir_programas,
     describir_publico,
     no_disponible,
@@ -63,9 +64,6 @@ NUMERO_SIN_OPCIONES = f"No tengo opciones pendientes para elegir con un número.
 SIN_CONVOCATORIAS = "En este momento no hay programas con inscripciones abiertas."
 REQUISITOS_POR_CONFIRMAR = (
     "La lista de documentos requeridos para esta versión está por confirmar."
-)
-DESCUENTOS_POR_CONFIRMAR = (
-    "Las condiciones de descuento para esta versión están por confirmar."
 )
 CONTENIDOS_NO_DISPONIBLES = (
     "En este momento no puedo revisar los contenidos de los módulos porque hay muchas "
@@ -152,6 +150,13 @@ def responder_docentes(
     return no_disponible(ficha, "docentes") or describir_docentes(ficha)
 
 
+def responder_descuentos(
+    s: ServiciosChat, conversacion: Conversacion, ficha: FichaConvocatoria, texto: str
+) -> Parte:
+    """Los del perfil de la persona si lo dijo («soy egresado, ¿hay descuento?»)."""
+    return no_disponible(ficha, "pago_inicial") or describir_descuentos(ficha, conversacion.perfil)
+
+
 def responder_publico(
     s: ServiciosChat, conversacion: Conversacion, ficha: FichaConvocatoria, texto: str
 ) -> Parte:
@@ -199,7 +204,7 @@ RESPUESTAS_POR_TEMA: dict[str, RespuestaTema] = {
     "publico_objetivo": responder_publico,
     "programas": responder_programas,
     "requisitos": por_confirmar(REQUISITOS_POR_CONFIRMAR),
-    "descuentos": por_confirmar(DESCUENTOS_POR_CONFIRMAR),
+    "descuentos": responder_descuentos,
     "inscripcion": responder_inscripcion,
     "contenido": responder_contenido,
 }

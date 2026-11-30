@@ -17,5 +17,11 @@ def formatear_importe(importe: Decimal, moneda: str | None) -> str:
     return f"{simbolo} {texto}"
 
 
+def formatear_porcentaje(porcentaje: Decimal) -> str:
+    """10.00 → «10 %»; 12.50 → «12,5 %»."""
+    texto = f"{porcentaje.normalize():f}".replace(".", ",")
+    return f"{texto} %"
+
+
 def formatear_fecha(fecha: date) -> str:
     return f"{fecha:%d/%m/%Y}"
