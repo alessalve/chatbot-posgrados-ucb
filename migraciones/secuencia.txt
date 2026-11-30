@@ -14,3 +14,5 @@ datos/02_docentes_ciberseguridad_v5.sql
 migraciones/04_inscripcion_e_informacion.sql
 datos/03_inscripcion_ciberseguridad_v5.sql
 migraciones/05_conversaciones.sql
+migraciones/06_interesados_y_consultas_derivadas.sql
+datos/04_fuente_modulos_v5.sql

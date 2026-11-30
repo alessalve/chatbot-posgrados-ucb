@@ -14,6 +14,8 @@ from app.dominio.oferta import motivo_no_disponible
     ("estado", "tema", "motivo"),
     [
         ("inscripciones_abiertas", "inscripcion", None),
+        ("borrador", "fechas", "no_publicada"),  # en preparación: nada es público
+        ("borrador", "inscripcion", "no_publicada"),
         ("programada", "pago_inicial", None),
         ("cancelada", "fechas", "cancelada"),
         ("finalizada", "malla", "finalizada"),

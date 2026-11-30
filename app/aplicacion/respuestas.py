@@ -69,6 +69,7 @@ def presentar_parte(parte: Parte | None) -> RespuestaConsulta | None:
 
 
 MENSAJES_NO_DISPONIBLE: dict[MotivoNoDisponible, str] = {
+    "no_publicada": "Esta versión del diplomado todavía no está publicada.",
     "cancelada": "Esta versión del diplomado fue cancelada.",
     "finalizada": "Esta versión del diplomado ya finalizó.",
     "inscripciones_cerradas": "Las inscripciones para esta versión del diplomado están cerradas.",
