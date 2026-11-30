@@ -11,36 +11,30 @@ from decimal import Decimal
 
 import pytest
 
-from app.consultas import (
-    CIERRE,
-    FUERA_DE_ALCANCE,
-    DatosInscripcion,
-    DatosModulo,
-    PasoProcedimiento,
-    PerfilPostulante,
-    PlanResumen,
-    RedaccionAcademica,
-)
-from app.conversacion import (
-    SIN_CONVOCATORIAS,
-    ConvocatoriaVigente,
-    EstadoConversacion,
-    ServiciosChat,
-    atender_mensaje,
+from app.aplicacion.chat.atencion import SIN_CONVOCATORIAS, ServiciosChat, atender_mensaje
+from app.aplicacion.chat.interpretacion import (
     detectar_perfil,
     detectar_programas,
     numero_de_opcion,
     segmentos,
+    sin_tildes,
 )
-from app.informacion import (
+from app.aplicacion.consultas.academica import FUERA_DE_ALCANCE
+from app.aplicacion.consultas.ficha import describir_cuenta, describir_modalidad, describir_plan
+from app.aplicacion.modelos import (
+    Candidato,
+    ConvocatoriaVigente,
     CuentaBancaria,
+    DatosInscripcion,
     FichaConvocatoria,
     ModuloResumen,
     PlanDetalle,
-    describir_cuenta,
-    describir_modalidad,
-    describir_plan,
+    PlanResumen,
 )
+from app.aplicacion.respuestas import CIERRE
+from app.dominio.academico import DatosModulo, RedaccionAcademica
+from app.dominio.conversacion import Conversacion
+from app.dominio.inscripcion import PasoProcedimiento, PerfilPostulante
 
 CIBER = ConvocatoriaVigente(1, "Diplomado en Ciberseguridad de Desarrollo y Operaciones", 5, "inscripciones_abiertas")
 DATOS = ConvocatoriaVigente(2, "Diplomado en Analítica de Datos", 2, "inscripciones_abiertas")
@@ -87,12 +81,12 @@ PASOS = [
 
 class Registro:
     def __init__(self):
-        self.conversaciones: dict[str, EstadoConversacion] = {}
+        self.conversaciones: dict[str, Conversacion] = {}
         self.mensajes: list[dict] = []
 
     def abrir(self, canal, identificador):
         if identificador not in self.conversaciones:
-            self.conversaciones[identificador] = EstadoConversacion(len(self.conversaciones) + 1)
+            self.conversaciones[identificador] = Conversacion(len(self.conversaciones) + 1)
         actual = self.conversaciones[identificador]
         return replace(actual, temas_pendientes=list(actual.temas_pendientes))
 
@@ -149,8 +143,6 @@ PALABRAS_CLAVE = {
 
 class Clasificador:
     def puntuar(self, texto):
-        from app.conversacion import sin_tildes
-
         normalizado = sin_tildes(texto)
         return {
             tema: 0.9
@@ -164,8 +156,6 @@ class Buscador:
         self.similitud = similitud
 
     def ordenar(self, pregunta, modulos):
-        from app.consultas import Candidato
-
         return [Candidato(m, self.similitud) for m in modulos]
 
 
@@ -179,9 +169,12 @@ class Generador:
 
 
 def servicios(vigentes=(CIBER,), similitud=0.1, generador=None, registro=None):
+    catalogo = Catalogo(list(vigentes))
     return ServiciosChat(
         registro=registro or Registro(),
-        catalogo=Catalogo(list(vigentes)),
+        oferta=catalogo,
+        inscripcion=catalogo,
+        academico=catalogo,
         clasificador=Clasificador(),
         buscador=Buscador(similitud),
         generador=generador or Generador(),
@@ -202,7 +195,7 @@ def test_primer_mensaje_con_el_nombre_del_programa_da_informacion_general():
     (r,) = charlar(servicios(), "Buen día, me puede dar información sobre el diplomado de ciberseguridad de desarrollo y operaciones")
     assert r.estado == "respondida"
     assert r.temas == ["informacion_general"]
-    # «Buen día» es un saludo: la respuesta saluda en lugar de empezar con «¡Claro!».
+    # «Buen día» es un saludo: la respuesta empieza saludando.
     assert r.respuesta.startswith(
         "¡Hola! Te cuento sobre el Diplomado en Ciberseguridad de Desarrollo y Operaciones (5.ª versión)."
     )
@@ -239,7 +232,7 @@ def test_la_consulta_hecha_antes_de_elegir_se_responde_despues():
     menu, respuesta = charlar(s, "¿Cuánto cuesta?", "1")
     assert menu.estado == "aclaracion_requerida"
     assert respuesta.temas == ["inversion"]
-    assert respuesta.respuesta.startswith("¡Claro! La inversión tiene estos planes:")
+    assert respuesta.respuesta.startswith("La inversión tiene estos planes:")
 
 
 def test_la_convocatoria_elegida_se_recuerda():
@@ -252,7 +245,7 @@ def test_la_convocatoria_elegida_se_recuerda():
 def test_nombrar_otro_programa_cambia_la_convocatoria():
     s = servicios(vigentes=(CIBER, DATOS))
     *_, r = charlar(s, "info del diplomado de ciberseguridad", "¿y el diplomado de analítica de datos cuánto cuesta?")
-    assert r.respuesta.startswith("¡Claro! Ahora te ayudo con el Diplomado en Analítica de Datos (2.ª versión).")
+    assert r.respuesta.startswith("Ahora te ayudo con el Diplomado en Analítica de Datos (2.ª versión).")
 
 
 def test_sin_convocatorias_vigentes():
@@ -266,7 +259,7 @@ def test_sin_convocatorias_vigentes():
 def test_dos_preguntas_en_un_mensaje_se_responden_juntas():
     (r,) = charlar(servicios(), "¿Cuánto cuesta y cuándo empieza?")
     assert r.temas == ["inversion", "fechas"]
-    assert r.respuesta.count("¡Claro!") == 1
+    assert "¡Claro!" not in r.respuesta
     assert r.respuesta.count(CIERRE) == 1
     assert r.respuesta.index("La inversión") < r.respuesta.index("El diplomado inicia")
 
@@ -277,7 +270,7 @@ def test_como_maximo_dos_temas_por_mensaje():
     assert "docentes" not in r.respuesta
 
 
-def test_saludo_con_pregunta_usa_hola_en_lugar_de_claro():
+def test_saludo_con_pregunta_empieza_con_hola():
     (r,) = charlar(servicios(), "Hola, ¿cuándo empieza?")
     assert r.respuesta.startswith("¡Hola! El diplomado inicia el 24/11/2026")
     assert "¡Claro!" not in r.respuesta
@@ -291,7 +284,8 @@ def test_despedida_no_pregunta_por_otra_duda():
 
 def test_mensaje_sin_tema_reconocido_se_busca_en_los_modulos():
     generador = Generador()
-    (r,) = charlar(servicios(similitud=0.5, generador=generador), "veremos desarrollo seguro?")
+    # «pentesting» no está escrito en la descripción: no hay coincidencia literal y se usa el RAG.
+    (r,) = charlar(servicios(similitud=0.5, generador=generador), "veremos pentesting?")
     assert generador.llamado
     assert r.temas == ["contenido"]
     assert "Esto se aborda en el módulo 1, «Fundamentos»" in r.respuesta

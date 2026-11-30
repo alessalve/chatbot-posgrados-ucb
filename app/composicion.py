@@ -1,0 +1,102 @@
+"""Raíz de composición: el único lugar que conoce las implementaciones concretas.
+
+Aquí se decide qué adaptador implementa cada puerto y se inyecta en los casos de
+uso. Cambiar PostgreSQL u Ollama por otra tecnología solo cambia este archivo y
+el adaptador nuevo. No depende de FastAPI: los scripts de evaluacion/ la usan
+sin levantar la API.
+"""
+
+import logging
+from dataclasses import dataclass
+from time import perf_counter
+
+from app.adaptadores.salida.ollama.clasificador_temas import ClasificadorTemasEmbeddings
+from app.adaptadores.salida.ollama.embeddings import BusquedaSemantica
+from app.adaptadores.salida.ollama.generador import OllamaAcademico
+from app.adaptadores.salida.postgres.academico import AcademicoPostgres
+from app.adaptadores.salida.postgres.conexion import fabrica_conexiones
+from app.adaptadores.salida.postgres.conversaciones import RegistroConversacionesPostgres
+from app.adaptadores.salida.postgres.inscripcion import InscripcionPostgres
+from app.adaptadores.salida.postgres.oferta import OfertaPostgres
+from app.aplicacion.chat.atencion import ServiciosChat
+from app.aplicacion.chat.temas import EJEMPLOS_TEMAS
+from app.aplicacion.chat.turnos import Turnos
+from app.aplicacion.errores import ServicioNoDisponible
+from app.configuracion import Configuracion
+
+logger = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class Componentes:
+    oferta: OfertaPostgres
+    inscripcion: InscripcionPostgres
+    academico: AcademicoPostgres
+    registro: RegistroConversacionesPostgres
+    buscador: BusquedaSemantica
+    clasificador: ClasificadorTemasEmbeddings
+    generador: OllamaAcademico
+    chat: ServiciosChat
+
+
+def construir(config: Configuracion) -> Componentes:
+    conectar = fabrica_conexiones(
+        config.postgres_host,
+        config.postgres_puerto,
+        config.postgres_base,
+        config.postgres_usuario,
+        config.postgres_contrasena,
+    )
+    oferta = OfertaPostgres(conectar)
+    inscripcion = InscripcionPostgres(conectar)
+    academico = AcademicoPostgres(conectar)
+    registro = RegistroConversacionesPostgres(conectar)
+    buscador = BusquedaSemantica(
+        config.ollama_url, config.ollama_modelo_embeddings, keep_alive=config.ollama_keep_alive
+    )
+    generador = OllamaAcademico(
+        config.ollama_url,
+        config.ollama_modelo,
+        num_ctx=config.ollama_num_ctx,
+        keep_alive=config.ollama_keep_alive,
+        generaciones_simultaneas=config.generaciones_simultaneas,
+        espera_maxima=config.espera_maxima,
+    )
+    clasificador = ClasificadorTemasEmbeddings(buscador.vectorizar, EJEMPLOS_TEMAS)
+
+    chat = ServiciosChat(
+        registro=registro,
+        oferta=oferta,
+        inscripcion=inscripcion,
+        academico=academico,
+        clasificador=clasificador,
+        buscador=buscador,
+        generador=generador,
+        umbral_tema=config.umbral_tema,
+        umbral_similitud=config.umbral_similitud,
+        maximo_fichas=config.maximo_fichas,
+        turnos=Turnos(config.maximo_simultaneos, config.espera_maxima),
+    )
+    return Componentes(
+        oferta, inscripcion, academico, registro, buscador, clasificador, generador, chat
+    )
+
+
+def precalentar(componentes: Componentes) -> None:
+    """Deja todo listo antes del primer mensaje: Qwen cargado, EmbeddingGemma cargado
+    y los vectores de las frases de ejemplo y de los módulos ya calculados.
+
+    El orden importa: en una GPU de 4 GB, cargar Qwen desplaza a EmbeddingGemma; si se
+    carga Qwen primero, EmbeddingGemma entra después en el espacio que queda y ambos
+    permanecen cargados.
+    """
+    inicio = perf_counter()
+    componentes.generador.precalentar()
+    try:
+        componentes.clasificador.precalentar()
+        for vigente in componentes.oferta.listar_vigentes():
+            componentes.buscador.precalentar(componentes.academico.listar_modulos(vigente.id))
+    except ServicioNoDisponible as error:
+        logger.warning("Precalentamiento incompleto: %s", error)
+        return
+    logger.info("Modelos y vectores listos en %.1f s", perf_counter() - inicio)

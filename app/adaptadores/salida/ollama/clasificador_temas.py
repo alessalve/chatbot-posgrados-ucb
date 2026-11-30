@@ -1,9 +1,11 @@
+"""Detección de temas con EmbeddingGemma: implementa ClasificadorTemas."""
+
 import logging
 from collections.abc import Callable
 
-from app.consultas import BusquedaNoDisponible
+from app.aplicacion.errores import BusquedaNoDisponible
 
-logger = logging.getLogger("uvicorn.error")
+logger = logging.getLogger(__name__)
 
 Vectorizar = Callable[[tuple[str, ...]], tuple[tuple[float, ...], ...]]
 
@@ -21,8 +23,13 @@ class ClasificadorTemasEmbeddings:
         self.ejemplos = ejemplos
         self._vectores: list[tuple[str, tuple[float, ...]]] | None = None
 
+    def precalentar(self) -> None:
+        """Calcula los vectores de las frases de ejemplo al arrancar el servidor, para
+        que el primer mensaje no pague ese costo (era la causa de 4–5 s en el piloto)."""
+        self._vectores_ejemplos()
+
     def _vectores_ejemplos(self) -> list[tuple[str, tuple[float, ...]]]:
-        # Se calculan una sola vez, en la primera consulta.
+        # Se calculan una sola vez: al precalentar o en la primera consulta.
         if self._vectores is None:
             temas = [tema for tema, frases in self.ejemplos.items() for _ in frases]
             frases = tuple(PREFIJO + f for frases in self.ejemplos.values() for f in frases)

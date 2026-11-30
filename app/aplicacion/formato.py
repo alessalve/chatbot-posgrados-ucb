@@ -1,0 +1,21 @@
+"""Formato de importes, fechas y listas en los textos que lee el interesado."""
+
+from datetime import date
+from decimal import Decimal
+
+
+def unir_opciones(opciones: list[str], conjuncion: str = "y") -> str:
+    if len(opciones) == 1:
+        return opciones[0]
+    return f"{', '.join(opciones[:-1])} {conjuncion} {opciones[-1]}"
+
+
+def formatear_importe(importe: Decimal, moneda: str | None) -> str:
+    """1000.00 BOB → «Bs 1.000,00» (separadores bolivianos)."""
+    texto = f"{importe:,.2f}".translate(str.maketrans(",.", ".,"))
+    simbolo = "Bs" if moneda == "BOB" else moneda
+    return f"{simbolo} {texto}"
+
+
+def formatear_fecha(fecha: date) -> str:
+    return f"{fecha:%d/%m/%Y}"

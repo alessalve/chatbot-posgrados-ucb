@@ -1,17 +1,18 @@
-from collections.abc import Callable
+"""Conversaciones y mensajes: implementa RegistroConversaciones."""
+
 from typing import Literal
 
-from psycopg import Connection
 from psycopg.rows import class_row
 
-from app.conversacion import EstadoConversacion
+from app.adaptadores.salida.postgres.conexion import Conectar
+from app.dominio.conversacion import Conversacion
 
 
 class RegistroConversacionesPostgres:
-    def __init__(self, conectar: Callable[[], Connection]):
+    def __init__(self, conectar: Conectar):
         self.conectar = conectar
 
-    def abrir(self, canal: str, identificador: str) -> EstadoConversacion:
+    def abrir(self, canal: str, identificador: str) -> Conversacion:
         """Devuelve la conversación abierta de esa persona en ese canal, o crea una."""
         with self.conectar() as conexion:
             conexion.execute(
@@ -23,7 +24,7 @@ class RegistroConversacionesPostgres:
                 """,
                 (canal, identificador),
             )
-            with conexion.cursor(row_factory=class_row(EstadoConversacion)) as cursor:
+            with conexion.cursor(row_factory=class_row(Conversacion)) as cursor:
                 return cursor.execute(
                     """
                     SELECT id, convocatoria_id, perfil, pendiente,
@@ -34,7 +35,7 @@ class RegistroConversacionesPostgres:
                     (canal, identificador),
                 ).fetchone()
 
-    def actualizar(self, conversacion: EstadoConversacion) -> None:
+    def actualizar(self, conversacion: Conversacion) -> None:
         with self.conectar() as conexion:
             conexion.execute(
                 """

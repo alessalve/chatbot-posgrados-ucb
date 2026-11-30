@@ -9,17 +9,15 @@ import unicodedata
 
 import pytest
 
-from app.consultas import (
-    CIERRE,
+from app.aplicacion.consultas.academica import (
     FUERA_DE_ALCANCE,
     SIN_EVIDENCIA,
     SIN_PREGUNTA,
-    Candidato,
-    DatosModulo,
-    RedaccionAcademica,
     atender_consulta_academica,
-    es_cita_textual,
 )
+from app.aplicacion.modelos import Candidato
+from app.aplicacion.respuestas import CIERRE
+from app.dominio.academico import DatosModulo, RedaccionAcademica, es_cita_textual
 
 FUNDAMENTOS = DatosModulo(
     1,
@@ -135,7 +133,7 @@ def test_respuesta_con_titulo_oficial_saludo_y_cierre():
     r = consultar()
     assert r.estado == "respondida"
     assert r.respuesta == (
-        "¡Claro! Esto se aborda en el módulo 4, «Seguridad en Aplicaciones Web». "
+        "Esto se aborda en el módulo 4, «Seguridad en Aplicaciones Web». "
         "Aprenderás a desarrollar aplicaciones web seguras y a prevenir "
         "vulnerabilidades comunes.\n\n" + CIERRE
     )
@@ -146,7 +144,7 @@ def test_trabajo_final_se_presenta_sin_numero_de_modulo():
         RedaccionAcademica(True, 6, "mediante una monografía", "Elaborarás una monografía.")
     )
     r = consultar("¿hay que hacer una monografía?", buscador=BuscadorFalso({6: 0.48}), generador=generador)
-    assert r.respuesta.startswith("¡Claro! Esto corresponde al «Trabajo final» del diplomado.")
+    assert r.respuesta.startswith("Esto corresponde al «Trabajo final» del diplomado.")
 
 
 # --- Recuperación: qué fichas recibe el modelo -------------------------------

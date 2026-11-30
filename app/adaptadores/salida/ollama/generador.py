@@ -1,10 +1,15 @@
+"""Redacción de respuestas académicas con Qwen: implementa GeneradorAcademico."""
+
 import json
 import logging
+import threading
+from time import perf_counter
 from urllib.request import Request, urlopen
 
-from app.consultas import DatosModulo, GeneracionNoDisponible, RedaccionAcademica
+from app.aplicacion.errores import GeneracionNoDisponible
+from app.dominio.academico import DatosModulo, RedaccionAcademica
 
-logger = logging.getLogger("uvicorn.error")
+logger = logging.getLogger(__name__)
 
 INSTRUCCIONES = """\
 Eres el asistente de orientación de posgrados de la Universidad Católica Boliviana \
@@ -46,9 +51,64 @@ def segundos(nanosegundos: int | None) -> float:
 
 
 class OllamaAcademico:
-    def __init__(self, url_base: str, modelo: str):
+    """Redacta con Qwen. Tres decisiones de rendimiento, medidas el 29/11/2026:
+
+    - keep_alive: Ollama descarga el modelo tras 5 minutos sin uso por defecto, y
+      volver a cargarlo costaba 12–17 s. Con un keep_alive largo queda en memoria.
+    - num_ctx 2048: la solicitud usa unos 400 tokens de entrada y hasta 200 de salida.
+      La ventana de 4096 reservaba memoria de más y tardaba más en cargar. Las opciones
+      deben ser SIEMPRE las mismas: si cambian, Ollama recarga el modelo.
+    - Fila de generación: la GPU de 4 GB atiende una generación a la vez; las demás
+      esperan su turno aquí, como máximo `espera_maxima` segundos.
+    """
+
+    def __init__(
+        self,
+        url_base: str,
+        modelo: str,
+        *,
+        num_ctx: int = 2048,
+        keep_alive: str = "2h",
+        generaciones_simultaneas: int = 1,
+        espera_maxima: float = 60,
+    ):
         self.url_base = url_base.rstrip("/")
         self.modelo = modelo
+        self.opciones = {"temperature": 0, "num_ctx": num_ctx, "num_predict": 200}
+        self.keep_alive = keep_alive
+        self.espera_maxima = espera_maxima
+        self._fila = threading.BoundedSemaphore(generaciones_simultaneas)
+
+    def _llamar(self, datos: dict, timeout: float, num_predict: int | None = None) -> dict:
+        # num_predict solo limita la salida: cambiarlo no obliga a recargar el modelo.
+        opciones = self.opciones if num_predict is None else {**self.opciones, "num_predict": num_predict}
+        solicitud = Request(
+            f"{self.url_base}/api/chat",
+            data=json.dumps(
+                {**datos, "model": self.modelo, "stream": False, "think": False,
+                 "options": opciones, "keep_alive": self.keep_alive}
+            ).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        if not self._fila.acquire(timeout=self.espera_maxima):
+            raise GeneracionNoDisponible("La fila de generación está llena.")
+        try:
+            with urlopen(solicitud, timeout=timeout) as respuesta:
+                return json.load(respuesta)
+        finally:
+            self._fila.release()
+
+    def precalentar(self) -> None:
+        """Carga el modelo con las mismas opciones que usa redactar (una palabra de salida)."""
+        datos = {"messages": [{"role": "user", "content": "hola"}]}
+        inicio = perf_counter()
+        try:
+            cuerpo = self._llamar(datos, timeout=300, num_predict=1)
+            logger.info("Qwen cargado en %.1f s (carga %.1f s)", perf_counter() - inicio,
+                        segundos(cuerpo.get("load_duration")))
+        except (OSError, ValueError, GeneracionNoDisponible) as error:
+            logger.warning("No se pudo precargar Qwen: %s", error)
 
     def redactar(
         self, pregunta: str, fichas: list[DatosModulo]
@@ -57,11 +117,7 @@ class OllamaAcademico:
             f"[{ficha.orden}] {ficha.nombre}: {ficha.descripcion}" for ficha in fichas
         )
         datos = {
-            "model": self.modelo,
-            "stream": False,
-            "think": False,
             "format": ESQUEMA_RESPUESTA,
-            "options": {"temperature": 0, "num_ctx": 4096, "num_predict": 200},
             "messages": [
                 {"role": "system", "content": INSTRUCCIONES},
                 {
@@ -71,16 +127,8 @@ class OllamaAcademico:
             ],
         }
 
-        solicitud = Request(
-            f"{self.url_base}/api/chat",
-            data=json.dumps(datos).encode("utf-8"),
-            headers={"Content-Type": "application/json"},
-            method="POST",
-        )
-
         try:
-            with urlopen(solicitud, timeout=90) as respuesta:
-                cuerpo = json.load(respuesta)
+            cuerpo = self._llamar(datos, timeout=90)
             texto = cuerpo["message"]["content"]
         except (OSError, ValueError, KeyError, TypeError) as error:
             raise GeneracionNoDisponible("No se obtuvo una respuesta de Ollama.") from error

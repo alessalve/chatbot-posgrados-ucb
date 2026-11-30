@@ -11,7 +11,10 @@ from decimal import Decimal
 
 import pytest
 
-from app.consultas import CIERRE, DatosConsulta, atender_consulta, unir_opciones
+from app.aplicacion.consultas.fecha_y_pago import atender_consulta
+from app.aplicacion.formato import unir_opciones
+from app.aplicacion.modelos import DatosConsulta
+from app.aplicacion.respuestas import CIERRE
 
 # Datos de la V5 tal como los devolvería el adaptador para el plan Regular.
 V5_REGULAR = DatosConsulta(
@@ -51,14 +54,14 @@ def test_inicio_programado():
     r = consultar(V5_REGULAR, "inicio")
     assert r.estado == "respondida"
     assert r.respuesta == (
-        "¡Claro! El inicio del diplomado está programado para el 24/11/2026.\n\n" + CIERRE
+        "El inicio del diplomado está programado para el 24/11/2026.\n\n" + CIERRE
     )
 
 
 def test_inicio_en_curso_usa_pasado():
     r = consultar(replace(V5_REGULAR, estado_oferta="en_curso"), "inicio")
     assert r.estado == "respondida"
-    assert r.respuesta == "¡Claro! El diplomado inició el 24/11/2026.\n\n" + CIERRE
+    assert r.respuesta == "El diplomado inició el 24/11/2026.\n\n" + CIERRE
 
 
 def test_inicio_sin_fecha():
@@ -79,7 +82,7 @@ def test_pago_inicial_regular():
     r = consultar(V5_REGULAR, "pago_inicial")
     assert r.estado == "respondida"
     assert r.respuesta == (
-        "¡Claro! El pago inicial del plan Regular es de Bs 1.000,00. "
+        "El pago inicial del plan Regular es de Bs 1.000,00. "
         "Este pago es un requisito para la inscripción.\n\n" + CIERRE
     )
 
@@ -88,7 +91,7 @@ def test_pago_inicial_pronto_pago():
     datos = replace(V5_REGULAR, plan="Pronto pago", pago_inicial=Decimal("3956.00"))
     r = consultar(datos, "pago_inicial", "Pronto pago")
     assert r.respuesta.startswith(
-        "¡Claro! El pago inicial del plan Pronto pago es de Bs 3.956,00."
+        "El pago inicial del plan Pronto pago es de Bs 3.956,00."
     )
 
 

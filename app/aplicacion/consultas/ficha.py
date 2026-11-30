@@ -4,65 +4,18 @@ Cada función recibe la ficha completa de la convocatoria y devuelve una Parte.
 Son funciones puras: se prueban sin base de datos.
 """
 
-from dataclasses import dataclass
-from datetime import date
 from decimal import Decimal
 
-from app.consultas import (
-    EstadoOferta,
-    Parte,
-    convocatoria_no_disponible,
-    formatear_fecha,
-    formatear_importe,
+from app.aplicacion.formato import formatear_fecha, formatear_importe
+from app.aplicacion.modelos import (
+    ConvocatoriaVigente,
+    CuentaBancaria,
+    FichaConvocatoria,
+    ModuloResumen,
+    PlanDetalle,
 )
-
-
-@dataclass(frozen=True)
-class ModuloResumen:
-    orden: int
-    nombre: str
-    tipo: str
-    docentes: list[str]
-
-
-@dataclass(frozen=True)
-class PlanDetalle:
-    nombre: str
-    monto_total: Decimal
-    pago_inicial: Decimal
-    cantidad_cuotas: int
-    monto_cuota: Decimal | None
-    moneda: str
-    pago_inicial_requerido: bool
-
-
-@dataclass(frozen=True)
-class CuentaBancaria:
-    banco: str
-    tipo_cuenta: str
-    numero_cuenta: str
-    titular: str
-    nit: str | None
-    permite_deposito: bool
-    permite_transferencia: bool
-
-
-@dataclass(frozen=True)
-class FichaConvocatoria:
-    convocatoria_id: int
-    programa: str
-    numero_version: int
-    estado_oferta: EstadoOferta
-    resumen: str | None
-    aprendizajes: str | None
-    modalidad: str | None
-    descripcion_modalidad: str | None
-    fecha_inicio: date | None
-    fecha_fin: date | None
-    horario_general: str | None
-    modulos: list[ModuloResumen]
-    planes: list[PlanDetalle]
-    cuentas: list[CuentaBancaria]
+from app.aplicacion.respuestas import Parte, convocatoria_no_disponible
+from app.dominio.inscripcion import PerfilPostulante
 
 
 def titulo(ficha: FichaConvocatoria) -> str:
@@ -197,3 +150,51 @@ def describir_general(ficha: FichaConvocatoria) -> Parte:
         "inscribirte o lo que verás en cada módulo."
     )
     return Parte("respondida", "\n\n".join(bloques))
+
+
+def describir_docentes_nombrados(ficha: FichaConvocatoria, nombres: list[str]) -> Parte:
+    """Respuesta cuando el mensaje nombra a uno o más docentes: qué dicta cada uno."""
+    lineas = []
+    for nombre in nombres:
+        modulos = [m for m in ficha.modulos if nombre in m.docentes]
+        lineas.append(f"{nombre} dicta {unir_titulos(modulos)}.")
+    return Parte("respondida", "\n".join(lineas))
+
+
+def unir_titulos(modulos: list[ModuloResumen]) -> str:
+    titulos = [
+        f"el «{m.nombre}»" if m.tipo == "trabajo_final" else f"el módulo {m.orden}, «{m.nombre}»"
+        for m in modulos
+    ]
+    return titulos[0] if len(titulos) == 1 else f"{', '.join(titulos[:-1])} y {titulos[-1]}"
+
+
+def describir_publico(ficha: FichaConvocatoria, perfiles: list[PerfilPostulante]) -> Parte:
+    """A quién está dirigido el programa y con qué perfiles puede inscribirse una persona."""
+    bloques = []
+    if ficha.publico_objetivo:
+        bloques.append(f"Público al que está dirigido: {ficha.publico_objetivo}")
+    if perfiles:
+        lineas = "\n".join(
+            f"• {p.nombre}" + (f": {p.descripcion}" if p.descripcion else "") for p in perfiles
+        )
+        bloques.append(
+            f"Puedes inscribirte con uno de estos perfiles:\n{lineas}\n\n"
+            "Si me dices cuál es tu caso, te indico los pasos de inscripción."
+        )
+    if not bloques:
+        return Parte("informacion_insuficiente", "El público objetivo de esta versión está por confirmar.")
+    return Parte("respondida", "\n\n".join(bloques))
+
+
+def describir_programas(vigentes: list[ConvocatoriaVigente]) -> Parte:
+    if not vigentes:
+        return Parte("informacion_insuficiente", "En este momento no hay programas con inscripciones abiertas.")
+    if len(vigentes) == 1:
+        v = vigentes[0]
+        return Parte(
+            "respondida",
+            f"Actualmente tenemos abierta la inscripción del {v.programa} ({v.numero_version}.ª versión).",
+        )
+    lineas = "\n".join(f"{i}. {v.programa} ({v.numero_version}.ª versión)" for i, v in enumerate(vigentes, 1))
+    return Parte("respondida", f"Estos son los programas con inscripciones abiertas:\n{lineas}")

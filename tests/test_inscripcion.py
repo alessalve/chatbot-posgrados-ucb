@@ -5,16 +5,14 @@ from decimal import Decimal
 
 import pytest
 
-from app.consultas import (
-    CIERRE,
+from app.aplicacion.consultas.inscripcion import (
     POR_CONFIRMAR,
-    DatosInscripcion,
-    PasoProcedimiento,
-    PerfilPostulante,
-    PlanResumen,
     atender_inscripcion,
     completar_instruccion,
 )
+from app.aplicacion.modelos import DatosInscripcion, PlanResumen
+from app.aplicacion.respuestas import CIERRE
+from app.dominio.inscripcion import PasoProcedimiento, PerfilPostulante
 
 PERFILES = [
     PerfilPostulante("titulacion_diplomado", "Titulación vía diplomado"),
@@ -71,7 +69,7 @@ def test_titulacion_recibe_los_seis_pasos_completos():
     r = consultar("titulacion_diplomado")
     assert r.estado == "respondida"
     assert r.respuesta == (
-        "¡Claro! Estos son los pasos para inscribirte con el perfil "
+        "Estos son los pasos para inscribirte con el perfil "
         "«Titulación vía diplomado»:\n\n"
         "1. Verifica que solo te quede pendiente Taller de Grado 2.\n"
         "2. Agenda una cita con la dirección de la carrera de Ingeniería de Sistemas "

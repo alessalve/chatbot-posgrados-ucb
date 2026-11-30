@@ -1,29 +1,39 @@
+"""Búsqueda semántica con EmbeddingGemma: implementa BuscadorModulos."""
+
 import json
 import logging
 from functools import lru_cache
 from time import perf_counter
 from urllib.request import Request, urlopen
 
-from app.consultas import BusquedaNoDisponible, Candidato, DatosModulo
+from app.aplicacion.errores import BusquedaNoDisponible
+from app.aplicacion.modelos import Candidato
+from app.dominio.academico import DatosModulo
 
-logger = logging.getLogger("uvicorn.error")
+logger = logging.getLogger(__name__)
 
 
 class BusquedaSemantica:
-    def __init__(self, url_base: str, modelo: str):
+    def __init__(self, url_base: str, modelo: str, *, keep_alive: str = "2h"):
         self.url_base = url_base.rstrip("/")
         self.modelo = modelo
+        # Igual que con Qwen: sin keep_alive, Ollama descarga el modelo a los 5 minutos.
+        self.keep_alive = keep_alive
 
-    def vectorizar(self, textos: tuple[str, ...]) -> tuple[tuple[float, ...], ...]:
+    def vectorizar(
+        self, textos: tuple[str, ...], timeout: float = 90
+    ) -> tuple[tuple[float, ...], ...]:
         solicitud = Request(
             f"{self.url_base}/api/embed",
-            data=json.dumps({"model": self.modelo, "input": textos}).encode("utf-8"),
+            data=json.dumps(
+                {"model": self.modelo, "input": textos, "keep_alive": self.keep_alive}
+            ).encode("utf-8"),
             headers={"Content-Type": "application/json"},
             method="POST",
         )
 
         try:
-            with urlopen(solicitud, timeout=90) as respuesta:
+            with urlopen(solicitud, timeout=timeout) as respuesta:
                 datos = json.load(respuesta)["embeddings"]
             vectores = tuple(tuple(float(valor) for valor in vector) for vector in datos)
         except (OSError, ValueError, KeyError, TypeError) as error:
@@ -38,7 +48,18 @@ class BusquedaSemantica:
     def _vectores_fichas(
         self, fichas: tuple[str, ...]
     ) -> tuple[tuple[float, ...], ...]:
-        return self.vectorizar(fichas)
+        # Los vectores de los módulos se calculan una vez y quedan en memoria; si una
+        # descripción cambia en la base, el texto cambia y se vuelven a calcular.
+        return self.vectorizar(fichas, timeout=300)
+
+    @staticmethod
+    def _fichas(modulos: list[DatosModulo]) -> tuple[str, ...]:
+        return tuple(f"title: {m.nombre} | text: {m.descripcion}" for m in modulos)
+
+    def precalentar(self, modulos: list[DatosModulo]) -> None:
+        """Carga el modelo y deja calculados los vectores de los módulos."""
+        if modulos:
+            self._vectores_fichas(self._fichas(modulos))
 
     def ordenar(
         self, pregunta: str, modulos: list[DatosModulo]
@@ -47,11 +68,7 @@ class BusquedaSemantica:
             return []
 
         inicio = perf_counter()
-        fichas = tuple(
-            f"title: {modulo.nombre} | text: {modulo.descripcion}"
-            for modulo in modulos
-        )
-        vectores = self._vectores_fichas(fichas)
+        vectores = self._vectores_fichas(self._fichas(modulos))
         vector_pregunta, = self.vectorizar(
             (f"task: search result | query: {pregunta}",)
         )

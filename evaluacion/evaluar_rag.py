@@ -12,14 +12,17 @@ import argparse
 import sys
 from time import perf_counter
 
-from app.consultas import atender_consulta_academica
-from app.main import (
-    buscador_academico,
-    catalogo,
-    generador,
-    maximo_fichas,
-    umbral_similitud,
-)
+from app.aplicacion.consultas.academica import atender_consulta_academica
+from app.composicion import construir
+from app.configuracion import cargar_configuracion
+
+config = cargar_configuracion()
+componentes = construir(config)
+catalogo = componentes.academico
+generador = componentes.generador
+buscador_academico = componentes.buscador
+umbral_similitud = config.umbral_similitud
+maximo_fichas = config.maximo_fichas
 
 CONVOCATORIA_ID = 1  # V5 de Ciberseguridad en la base local
 
