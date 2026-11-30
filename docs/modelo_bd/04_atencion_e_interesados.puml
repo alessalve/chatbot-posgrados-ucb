@@ -1,0 +1,143 @@
+@startuml 04_atencion_e_interesados
+' Módulos 5 y 6: atención de consultas (migraciones 05, 06 y 11) e interesados y seguimiento (migración 06).
+
+set separator none
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam classAttributeIconSize 0
+skinparam nodesep 55
+skinparam ranksep 60
+skinparam class {
+  BackgroundColor<<implementada>> #DCEBFA
+  BorderColor<<implementada>> #1F4E8C
+  BackgroundColor<<planificada>> #FFF3C4
+  BorderColor<<planificada>> #B08900
+  BackgroundColor<<referencia>> #EEEEEE
+  BorderColor<<referencia>> #9E9E9E
+  FontColor<<referencia>> #616161
+}
+hide methods
+hide circle
+hide stereotype
+
+title Módulos 5 y 6 · Atención de consultas, interesados y seguimiento
+
+class "convocatorias\n<size:10>módulo 2</size>" as convocatorias <<referencia>> {
+  id : bigint {PK}
+}
+class "programas\n<size:10>módulo 2</size>" as programas <<referencia>> {
+  id : bigint {PK}
+}
+class "perfiles_postulante\n<size:10>módulo 4</size>" as perfiles <<referencia>> {
+  codigo : text {PK}
+}
+
+package "5. Atención de consultas" {
+  class conversaciones <<implementada>> {
+    id : bigint {PK}
+    canal : text
+    identificador_externo : text [0..1]
+    convocatoria_id : bigint {FK} [0..1]
+    perfil : text {FK} [0..1]
+    pendiente : text [0..1]
+    temas_pendientes : text[]
+    texto_pendiente : text [0..1]
+    iniciada_en : timestamptz
+    ultimo_mensaje_en : timestamptz
+    cerrada_en : timestamptz [0..1]
+    interesado_id : bigint {FK} [0..1]
+    depurada_en : timestamptz [0..1]
+  }
+  class mensajes <<implementada>> {
+    id : bigint {PK}
+    conversacion_id : bigint {FK}
+    direccion : text
+    texto : text [0..1]
+    convocatoria_id : bigint {FK} [0..1]
+    temas : text[]
+    estado_respuesta : text [0..1]
+    duracion_ms : integer [0..1]
+    id_externo : text {UQ} [0..1]
+    valoracion : text [0..1]
+    comentario_valoracion : text [0..1]
+    creado_en : timestamptz
+    depurado_en : timestamptz [0..1]
+  }
+}
+
+package "6. Interesados y seguimiento" {
+  class interesados <<implementada>> {
+    id : bigint {PK}
+    nombres : text
+    apellidos : text [0..1]
+    telefono : text {UQ}
+    pais : text [0..1]
+    condicion : text [0..1]
+    lugar_titulacion : text [0..1]
+    canal_origen : text
+    datos_entregados_en : timestamptz
+    creado_en : timestamptz
+    actualizado_en : timestamptz
+    version : integer
+  }
+  class "intereses\n<size:10>tabla intermedia n:n con datos</size>" as intereses <<implementada>> {
+    id : bigint {PK}
+    interesado_id : bigint {FK}
+    programa_id : bigint {FK}
+    convocatoria_id : bigint {FK} [0..1]
+    perfil : text {FK} [0..1]
+    momento : text
+    estado : text
+    notas : text [0..1]
+    creado_en : timestamptz
+    actualizado_en : timestamptz
+    version : integer
+  }
+  class consultas_pendientes <<implementada>> {
+    id : bigint {PK}
+    conversacion_id : bigint {FK}
+    mensaje_id : bigint {FK} [0..1]
+    interesado_id : bigint {FK} [0..1]
+    convocatoria_id : bigint {FK} [0..1]
+    pregunta : text [0..1]
+    contexto : jsonb [0..1]
+    motivo : text
+    area : text
+    estado : text
+    respuesta : text [0..1]
+    creada_en : timestamptz
+    resuelta_en : timestamptz [0..1]
+    depurada_en : timestamptz [0..1]
+    asignado_a : bigint {FK} [0..1]
+  }
+}
+
+class "usuarios\n<size:10>módulo 7</size>" as usuarios <<referencia>> {
+  id : bigint {PK}
+}
+
+' Atención
+convocatorias "0..1" -down- "0..*" conversaciones : elegida en >
+perfiles "0..1" -down- "0..*" conversaciones
+conversaciones "1" -right- "0..*" mensajes : contiene >
+
+' Interesados
+interesados "0..1" -up- "0..*" conversaciones : identificado en >
+interesados "1" -down- "0..*" intereses
+intereses "0..*" -right- "1" programas
+conversaciones "1" -down- "0..*" consultas_pendientes : origina >
+mensajes "0..1" -down- "0..*" consultas_pendientes : pregunta original >
+interesados "0..1" -down- "0..*" consultas_pendientes
+usuarios "0..1" -up- "0..*" consultas_pendientes : atiende >
+
+legend bottom
+  Celeste: implementada · Gris: tabla de otro módulo (solo su clave)
+  interesados: entregar los datos cuando el chatbot los pide es la aceptación; se guarda cuándo y por qué canal
+  intereses: momento actual (con convocatoria del mismo programa) o futura; un solo interés abierto por programa
+  consultas_pendientes.motivo: fuera_de_limite (el chatbot no está autorizado a responderla) o atencion_humana
+  conversaciones.pendiente: convocatoria, perfil o datos_contacto · mensajes.estado_respuesta incluye derivada (migración 11)
+  Retención: contexto 24 h; texto e identificador se depuran después; las métricas quedan anónimas
+  Por claridad se omiten: intereses.perfil, intereses.convocatoria_id, consultas_pendientes.convocatoria_id
+  y mensajes.convocatoria_id, que apuntan a perfiles_postulante y convocatorias (0..1 : 0..*)
+endlegend
+@enduml

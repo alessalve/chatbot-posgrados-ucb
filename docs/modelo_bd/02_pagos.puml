@@ -1,0 +1,96 @@
+@startuml 02_pagos
+' Módulo 3: pagos (implementado en las migraciones 02, 04 y 07).
+
+set separator none
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam classAttributeIconSize 0
+skinparam nodesep 60
+skinparam ranksep 60
+skinparam class {
+  BackgroundColor<<implementada>> #DCEBFA
+  BorderColor<<implementada>> #1F4E8C
+  BackgroundColor<<planificada>> #FFF3C4
+  BorderColor<<planificada>> #B08900
+  BackgroundColor<<referencia>> #EEEEEE
+  BorderColor<<referencia>> #9E9E9E
+  FontColor<<referencia>> #616161
+}
+hide methods
+hide circle
+hide stereotype
+
+title Módulo 3 · Pagos
+
+class "convocatorias\n<size:10>módulo 2</size>" as convocatorias <<referencia>> {
+  id : bigint {PK}
+}
+
+package "3. Pagos" {
+  class planes_pago <<implementada>> {
+    id : bigint {PK}
+    convocatoria_id : bigint {FK}
+    nombre : text
+    moneda : text
+    monto_total : numeric
+    pago_inicial : numeric
+    requiere_pago_inicial_para_inscripcion : boolean
+    cantidad_cuotas : integer
+    monto_cuota : numeric [0..1]
+    condiciones : text [0..1]
+  }
+  class medios_pago <<implementada>> {
+    id : bigint {PK}
+    convocatoria_id : bigint {FK} [0..1]
+    tipo : text
+    banco : text [0..1]
+    tipo_cuenta : text [0..1]
+    numero_cuenta : text [0..1]
+    titular : text [0..1]
+    nit : text [0..1]
+    permite_deposito : boolean
+    permite_transferencia : boolean
+    vigente_desde : date [0..1]
+    vigente_hasta : date [0..1]
+    habilitado : boolean
+    archivo_id : bigint {FK} [0..1]
+  }
+  class descuentos <<implementada>> {
+    id : bigint {PK}
+    tipo_descuento : text
+    perfil : text {FK}
+    porcentaje : numeric
+    es_grupal : boolean
+    minimo_personas : integer [0..1]
+    convocatoria_id : bigint {FK} [0..1]
+    tipo_programa : text {FK} [0..1]
+    condiciones : text [0..1]
+    fuente_id : bigint {FK} [0..1]
+    vigente : boolean
+  }
+}
+
+class "archivos\n<size:10>módulo 4</size>" as archivos <<referencia>> {
+  id : bigint {PK}
+}
+class "perfiles_postulante\n<size:10>módulo 4</size>" as perfiles <<referencia>> {
+  codigo : text {PK}
+}
+class "tipos_programa\n<size:10>módulo 1</size>" as tipos <<referencia>> {
+  codigo : text {PK}
+}
+
+convocatorias "1" -down- "0..*" planes_pago : ofrece >
+convocatorias "0..1" -down- "0..*" medios_pago : propios o institucionales >
+convocatorias "0..1" -down- "0..*" descuentos
+archivos "0..1" -left- "0..*" medios_pago : imagen del QR >
+perfiles "1" -up- "0..*" descuentos : beneficia >
+tipos "0..1" -up- "0..*" descuentos
+
+legend bottom
+  Celeste: implementada · Gris: tabla de otro módulo (solo su clave)
+  convocatoria_id vacío en medios_pago = medio institucional, común a todos los programas
+  descuentos: porcentaje en (0, 100]; minimo_personas solo si es grupal; alcance: convocatoria, tipo de programa o todos (nunca ambos)
+  El chatbot informa el porcentaje y sus condiciones; no calcula el monto final
+endlegend
+@enduml

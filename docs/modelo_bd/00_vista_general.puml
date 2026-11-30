@@ -1,0 +1,132 @@
+@startuml 00_vista_general
+' Vista general del modelo de datos por módulo (30/11/2026: los 8 módulos implementados).
+' Cada recuadro es un módulo de la arquitectura con sus tablas.
+' Una flecha A --> B significa que tablas de A tienen claves foráneas hacia tablas de B.
+
+set separator none
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam defaultTextAlignment left
+skinparam nodesep 70
+skinparam ranksep 70
+skinparam rectangle {
+  BackgroundColor<<implementado>> #DCEBFA
+  BorderColor<<implementado>> #1F4E8C
+}
+hide stereotype
+
+title Modelo de datos del chatbot de posgrados · vista por módulos
+
+rectangle org <<implementado>> [
+**1. Organización académica**
+<size:10>migraciones 04 y 06</size>
+----
+departamentos
+carreras
+tipos_programa
+]
+
+rectangle cat <<implementado>> [
+**2. Programas y versiones**
+<size:10>migraciones 01, 03, 06 y 09</size>
+----
+programas
+convocatorias
+modulos
+docentes
+modulos_docentes
+]
+
+rectangle pag <<implementado>> [
+**3. Pagos**
+<size:10>migraciones 02, 04 y 07</size>
+----
+planes_pago
+medios_pago
+descuentos
+]
+
+rectangle ins <<implementado>> [
+**4. Inscripción e información**
+<size:10>migraciones 04 y 08</size>
+----
+perfiles_postulante
+pasos_procedimiento
+pasos_perfiles
+requisitos_documentos
+requisitos_perfiles
+enlaces
+archivos
+reglas_generales
+fuentes
+]
+
+rectangle ate <<implementado>> [
+**5. Atención de consultas**
+<size:10>migraciones 05, 06 y 11</size>
+----
+conversaciones
+mensajes
+]
+
+rectangle int <<implementado>> [
+**6. Interesados y seguimiento**
+<size:10>migraciones 06 y 08</size>
+----
+interesados
+intereses
+consultas_pendientes
+]
+
+rectangle seg <<implementado>> [
+**7. Autenticación y permisos**
+<size:10>migraciones 08 y 10</size>
+----
+roles
+permisos_roles
+usuarios
+asignaciones
+sesiones
+]
+
+rectangle pla <<implementado>> [
+**8. Planillas e invitaciones**
+<size:10>migración 09</size>
+----
+inscripciones
+envios_invitacion
+importaciones_planilla
+importaciones_detalle
+]
+
+' Fila superior: la base de todo
+org -[hidden]right- seg
+
+' Dependencias (claves foráneas). <-> : cada módulo tiene claves hacia el otro.
+' Verificadas contra pg_constraint el 30/11/2026.
+cat -up-> org
+seg -up-> org
+seg -left-> cat
+pag -up-> cat
+pag -up-> org
+ins <-up-> cat
+ins -up-> org
+ins -right-> seg
+pag -right-> ins
+ate -up-> cat
+ate -left-> ins
+ate <-right-> int
+int -left-> ins
+int -up-> cat
+int -up-> seg
+pla -up-> int
+pla -up-> cat
+pla -up-> seg
+pla -left-> ins
+
+legend bottom
+  Los 8 módulos están implementados (34 tablas, más migraciones_aplicadas para el registro del esquema)
+  A → B: tablas de A tienen claves foráneas hacia tablas de B · A ↔ B: en ambos sentidos
+  La aplicación usa el rol chatbot_aplicacion: lee, agrega y actualiza; no crea ni borra tablas
+endlegend
+@enduml

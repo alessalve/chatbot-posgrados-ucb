@@ -1,0 +1,106 @@
+@startuml 05_seguridad_y_permisos
+' Módulo 7: autenticación y permisos (migraciones 08 y 10; auditoría quitada en la 12) y registro de migraciones.
+
+set separator none
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam classAttributeIconSize 0
+skinparam nodesep 55
+skinparam ranksep 60
+skinparam class {
+  BackgroundColor<<implementada>> #DCEBFA
+  BorderColor<<implementada>> #1F4E8C
+  BackgroundColor<<planificada>> #FFF3C4
+  BorderColor<<planificada>> #B08900
+  BackgroundColor<<referencia>> #EEEEEE
+  BorderColor<<referencia>> #9E9E9E
+  FontColor<<referencia>> #616161
+}
+hide methods
+hide circle
+hide stereotype
+
+title Módulo 7 · Autenticación y permisos
+
+class "departamentos\n<size:10>módulo 1</size>" as departamentos <<referencia>> {
+  id : bigint {PK}
+}
+class "carreras\n<size:10>módulo 1</size>" as carreras <<referencia>> {
+  id : bigint {PK}
+  departamento_id : bigint {FK}
+}
+class "programas\n<size:10>módulo 2</size>" as programas <<referencia>> {
+  id : bigint {PK}
+  departamento_id : bigint {FK}
+}
+
+package "7. Autenticación y permisos" {
+  class roles <<implementada>> {
+    codigo : text {PK}
+    nombre : text
+    descripcion : text
+  }
+  class "permisos_roles\n<size:10>operaciones de cada rol</size>" as permisos_roles <<implementada>> {
+    rol : text {PK, FK}
+    operacion : text {PK}
+  }
+  class usuarios <<implementada>> {
+    id : bigint {PK}
+    nombre : text
+    correo : text {UQ}
+    hash_contrasena : text
+    departamento_id : bigint {FK}
+    activo : boolean
+    intentos_fallidos : integer
+    bloqueado_hasta : timestamptz [0..1]
+    creado_en : timestamptz
+    ultimo_acceso_en : timestamptz [0..1]
+    version : integer
+  }
+  class "asignaciones\n<size:10>rol y alcance de un usuario</size>" as asignaciones <<implementada>> {
+    id : bigint {PK}
+    usuario_id : bigint {FK}
+    departamento_id : bigint {FK}
+    rol : text {FK}
+    carrera_id : bigint {FK} [0..1]
+    programa_id : bigint {FK} [0..1]
+    creada_en : timestamptz
+  }
+  class sesiones <<implementada>> {
+    id : bigint {PK}
+    usuario_id : bigint {FK}
+    hash_token : char(64) {UQ}
+    creada_en : timestamptz
+    expira_en : timestamptz
+    ultimo_uso_en : timestamptz [0..1]
+    revocada_en : timestamptz [0..1]
+  }
+}
+
+package "Mantenimiento del esquema" {
+  class migraciones_aplicadas <<implementada>> {
+    archivo : text {PK}
+    sha256 : char(64)
+    aplicada_en : timestamptz
+    ejecutada : boolean
+  }
+}
+
+departamentos "1" -down- "0..*" usuarios : trabaja en <
+roles "1" -right- "1..*" permisos_roles : permite >
+usuarios "1" -right- "0..*" asignaciones : tiene >
+roles "1" -down- "0..*" asignaciones
+asignaciones "0..*" -up- "0..1" carreras : alcance >
+asignaciones "0..*" -up- "0..1" programas : alcance >
+usuarios "1" -down- "0..*" sesiones : inicia >
+
+legend bottom
+  Celeste: implementada · Gris: tabla de otro módulo (solo su clave)
+  asignaciones: sin carrera ni programa = todo el departamento; con carrera = todos sus programas; con programa = solo ese.
+  Claves compuestas (id, departamento_id) obligan a que la carrera y el programa sean del departamento del usuario
+  responsable_academico: registra, edita, duplica y publica programas de su alcance y atiende sus consultas académicas (migración 10)
+  La aplicación (rol chatbot_aplicacion) lee, agrega y actualiza; no crea ni borra tablas. Sin auditoría de cambios (migración 12)
+  usuarios también se referencia desde archivos, consultas_pendientes, inscripciones, envios_invitacion e importaciones_planilla
+  migraciones_aplicadas: la escribe scripts/migrar.py (huella de cada archivo de migraciones/secuencia.txt)
+endlegend
+@enduml

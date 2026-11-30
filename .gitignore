@@ -2,4 +2,6 @@
 .venv/
 __pycache__/
 .pytest_cache/
-/docs
+# docs/: la guía de desarrollo es local; los diagramas del modelo de datos sí se versionan.
+/docs/*
+!/docs/modelo_bd/

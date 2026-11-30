@@ -1,0 +1,103 @@
+@startuml 06_planillas_e_invitaciones
+' Módulo 8: planillas e invitaciones (migración 09).
+
+set separator none
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam classAttributeIconSize 0
+skinparam nodesep 60
+skinparam ranksep 60
+skinparam class {
+  BackgroundColor<<implementada>> #DCEBFA
+  BorderColor<<implementada>> #1F4E8C
+  BackgroundColor<<planificada>> #FFF3C4
+  BorderColor<<planificada>> #B08900
+  BackgroundColor<<referencia>> #EEEEEE
+  BorderColor<<referencia>> #9E9E9E
+  FontColor<<referencia>> #616161
+}
+hide methods
+hide circle
+hide stereotype
+
+title Módulo 8 · Planillas e invitaciones
+
+class "interesados\n<size:10>módulo 6</size>" as interesados <<referencia>> {
+  id : bigint {PK}
+}
+class "convocatorias\n<size:10>módulo 2</size>" as convocatorias <<referencia>> {
+  id : bigint {PK}
+}
+class "enlaces\n<size:10>módulo 4 · grupos de WhatsApp</size>" as enlaces <<referencia>> {
+  id : bigint {PK}
+}
+class "docentes\n<size:10>módulo 2</size>" as docentes <<referencia>> {
+  id : bigint {PK}
+}
+class "usuarios\n<size:10>módulo 7</size>" as usuarios <<referencia>> {
+  id : bigint {PK}
+}
+
+package "8. Planillas e invitaciones" {
+  class "inscripciones\n<size:10>tabla intermedia n:n con datos</size>" as inscripciones <<implementada>> {
+    id : bigint {PK}
+    interesado_id : bigint {FK}
+    convocatoria_id : bigint {FK}
+    perfil : text {FK}
+    confirmado_por : bigint {FK}
+    confirmado_en : timestamptz
+    retirada_en : timestamptz [0..1]
+    version : integer
+  }
+  class envios_invitacion <<implementada>> {
+    id : bigint {PK}
+    enlace_id : bigint {FK}
+    inscripcion_id : bigint {FK} [0..1]
+    docente_id : bigint {FK} [0..1]
+    estado : text
+    plantilla_meta : text [0..1]
+    id_mensaje_meta : text {UQ} [0..1]
+    detalle_error : text [0..1]
+    solicitado_por : bigint {FK}
+    solicitado_en : timestamptz
+    enviado_en : timestamptz [0..1]
+  }
+  class importaciones_planilla <<implementada>> {
+    id : bigint {PK}
+    tipo : text
+    nombre_archivo : text
+    hash_archivo : char(64)
+    usuario_id : bigint {FK}
+    importada_en : timestamptz
+    filas_aceptadas : integer
+    filas_sin_cambios : integer
+    filas_rechazadas : integer
+    filas_en_conflicto : integer
+  }
+  class importaciones_detalle <<implementada>> {
+    id : bigint {PK}
+    importacion_id : bigint {FK}
+    fila : integer
+    registro_id : bigint [0..1]
+    resultado : text
+    motivo : text [0..1]
+  }
+}
+
+interesados "1" -down- "0..*" inscripciones : se inscribe >
+convocatorias "1" -down- "0..*" inscripciones
+inscripciones "0..1" -right- "0..*" envios_invitacion : destinatario >
+docentes "0..1" -down- "0..*" envios_invitacion : destinatario >
+enlaces "1" -down- "0..*" envios_invitacion : grupo >
+usuarios "1" -down- "0..*" importaciones_planilla : sube >
+importaciones_planilla "1" -down- "0..*" importaciones_detalle : resultado por fila >
+
+legend bottom
+  Celeste: implementada · Gris: tabla de otro módulo (solo su clave)
+  inscripciones: confirmadas por el coordinador según la plataforma institucional; una vigente por persona y convocatoria
+  envios_invitacion: destinatario es una inscripción o un docente, nunca ambos (CHECK); un trigger valida que el grupo
+  sea del tipo y de la convocatoria del destinatario; nadie recibe dos veces la misma invitación (salvo reintentar un fallo)
+  importaciones_planilla.tipo dice de qué tabla es importaciones_detalle.registro_id
+  Por claridad se omiten las referencias a usuarios de inscripciones.confirmado_por y envios_invitacion.solicitado_por
+endlegend
+@enduml

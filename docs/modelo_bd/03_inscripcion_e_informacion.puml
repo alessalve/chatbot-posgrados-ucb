@@ -1,0 +1,130 @@
+@startuml 03_inscripcion_e_informacion
+' Módulo 4: inscripción e información (implementado en la migración 04).
+
+set separator none
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam classAttributeIconSize 0
+skinparam nodesep 45
+skinparam ranksep 60
+skinparam class {
+  BackgroundColor<<implementada>> #DCEBFA
+  BorderColor<<implementada>> #1F4E8C
+  BackgroundColor<<planificada>> #FFF3C4
+  BorderColor<<planificada>> #B08900
+  BackgroundColor<<referencia>> #EEEEEE
+  BorderColor<<referencia>> #9E9E9E
+  FontColor<<referencia>> #616161
+}
+hide methods
+hide circle
+hide stereotype
+
+title Módulo 4 · Inscripción e información
+
+class "convocatorias\n<size:10>módulo 2</size>" as convocatorias <<referencia>> {
+  id : bigint {PK}
+}
+
+package "4. Inscripción e información" {
+  class pasos_procedimiento <<implementada>> {
+    id : bigint {PK}
+    convocatoria_id : bigint {FK}
+    orden : integer
+    instruccion : text
+    fuente_id : bigint {FK} [0..1]
+    vigente : boolean
+  }
+  class requisitos_documentos <<implementada>> {
+    id : bigint {PK}
+    convocatoria_id : bigint {FK}
+    documento : text
+    detalle : text [0..1]
+    prioridad : text
+    plazo_entrega : text [0..1]
+    archivo_id : bigint {FK} [0..1]
+    fuente_id : bigint {FK} [0..1]
+    vigente : boolean
+  }
+  class archivos <<implementada>> {
+    id : bigint {PK}
+    convocatoria_id : bigint {FK} [0..1]
+    tipo : text
+    titulo : text
+    nombre_archivo : text
+    tipo_mime : text
+    tamano_bytes : bigint
+    hash_sha256 : char(64)
+    ruta_almacenamiento : text {UQ}
+    vigente : boolean
+    subido_en : timestamptz
+    subido_por : bigint {FK} [0..1]
+  }
+  class enlaces <<implementada>> {
+    id : bigint {PK}
+    convocatoria_id : bigint {FK} [0..1]
+    tipo : text
+    url : text
+    descripcion : text [0..1]
+    vigente : boolean
+  }
+  class "pasos_perfiles\n<size:10>tabla intermedia n:n</size>" as pasos_perfiles <<implementada>> {
+    paso_id : bigint {PK, FK}
+    perfil : text {PK, FK}
+  }
+  class "requisitos_perfiles\n<size:10>tabla intermedia n:n</size>" as requisitos_perfiles <<implementada>> {
+    requisito_id : bigint {PK, FK}
+    perfil : text {PK, FK}
+  }
+  class perfiles_postulante <<implementada>> {
+    codigo : text {PK}
+    nombre : text
+    descripcion : text
+    orden : smallint {UQ}
+  }
+  class fuentes <<implementada>> {
+    id : bigint {PK}
+    descripcion : text
+    proporcionada_por : text [0..1]
+    recibida_en : date
+  }
+  class reglas_generales <<implementada>> {
+    id : bigint {PK}
+    tipo_programa : text {FK} [0..1]
+    tema : text
+    texto : text
+    fuente_id : bigint {FK} [0..1]
+    vigente : boolean
+  }
+}
+
+class "tipos_programa\n<size:10>módulo 1</size>" as tipos <<referencia>> {
+  codigo : text {PK}
+}
+
+' Fila 1 → 2: lo que cuelga de la convocatoria
+convocatorias "1" -down- "0..*" pasos_procedimiento : procedimiento >
+convocatorias "1" -down- "0..*" requisitos_documentos : exige >
+convocatorias "0..1" -down- "0..*" archivos
+convocatorias "0..1" -down- "0..*" enlaces
+
+' Fila 2 → 3: perfiles a través de las tablas intermedias
+pasos_procedimiento "1" -down- "0..*" pasos_perfiles
+requisitos_documentos "1" -down- "0..*" requisitos_perfiles
+pasos_perfiles "0..*" -down- "1" perfiles_postulante
+requisitos_perfiles "0..*" -down- "1" perfiles_postulante
+requisitos_documentos "0..*" -right- "0..1" archivos : plantilla >
+
+' Procedencia y reglas generales
+fuentes "0..1" -up- "0..*" pasos_procedimiento : procedencia >
+fuentes "0..1" -up- "0..*" requisitos_documentos
+fuentes "0..1" -right- "0..*" reglas_generales
+tipos "0..1" -down- "0..*" reglas_generales : aplica a >
+
+legend bottom
+  Celeste: implementada · Gris: tabla de otro módulo (solo su clave)
+  Un paso o requisito sin filas en su tabla intermedia aplica a todos los perfiles
+  convocatoria_id vacío en enlaces y archivos = institucional
+  fuentes también es la procedencia de modulos (módulo 2)
+endlegend
+@enduml
