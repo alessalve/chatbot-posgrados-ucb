@@ -45,6 +45,11 @@ def depurar_periodicamente(componentes: Componentes, detener: threading.Event) -
             registro.info("Conversaciones depuradas (textos de más de 30 días).")
         except Exception:  # noqa: BLE001 — se reintenta en la siguiente vuelta
             registro.exception("No se pudo depurar las conversaciones.")
+        try:
+            componentes.registro.depurar_accesos()
+            registro.info("Accesos depurados.")
+        except Exception:
+            registro.exception("No se pudieron depurar los accesos.")
         if detener.wait(CADA_CUANTO_DEPURAR.total_seconds()):
             return
 

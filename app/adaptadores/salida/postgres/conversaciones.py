@@ -136,3 +136,7 @@ class RegistroConversacionesPostgres:
         texto de los mensajes y lo que identifica a la persona; quedan las métricas."""
         with self.conectar() as conexion:
             conexion.execute("CALL depurar_conversaciones()")
+
+    def depurar_accesos(self) -> None:
+        with self.conectar() as conexion:
+            conexion.execute("CALL depurar_accesos()")

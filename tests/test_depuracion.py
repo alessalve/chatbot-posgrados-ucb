@@ -10,6 +10,10 @@ class RegistroFalso:
     def __init__(self, fallar: bool = False):
         self.llamadas = 0
         self.fallar = fallar
+        self.accesos = 0
+
+    def depurar_accesos(self):
+        self.accesos += 1
 
     def depurar(self) -> None:
         self.llamadas += 1
@@ -30,10 +34,10 @@ def correr(registro: RegistroFalso) -> threading.Thread:
 def test_depura_al_arrancar_y_se_detiene_al_apagar():
     registro = RegistroFalso()
     assert not correr(registro).is_alive()
-    assert registro.llamadas == 1
+    assert registro.llamadas == registro.accesos == 1
 
 
 def test_un_fallo_no_detiene_la_aplicacion():
     registro = RegistroFalso(fallar=True)
     assert not correr(registro).is_alive()
-    assert registro.llamadas == 1
+    assert registro.llamadas == registro.accesos == 1

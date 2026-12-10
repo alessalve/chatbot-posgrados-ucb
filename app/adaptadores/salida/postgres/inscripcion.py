@@ -38,7 +38,7 @@ class InscripcionPostgres:
                     """
                     SELECT codigo, nombre, descripcion
                     FROM perfiles_postulante
-                    WHERE codigo <> %s
+                    WHERE activo AND (codigo <> %s
                        OR EXISTS (
                            SELECT 1
                            FROM convocatorias c
@@ -46,7 +46,7 @@ class InscripcionPostgres:
                            JOIN tipos_programa tp ON tp.id = p.tipo_programa_id
                            JOIN pasos_titulacion_diplomado t ON t.carrera_id = p.carrera_id
                            WHERE c.id = %s AND tp.codigo = 'diplomado'
-                       )
+                       ))
                     ORDER BY orden
                     """,
                     (PERFIL_TITULACION, convocatoria_id),

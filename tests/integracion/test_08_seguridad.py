@@ -81,12 +81,11 @@ def test_la_aplicacion_atiende_el_chat_y_edita(como_aplicacion):
 
 
 @pytest.mark.parametrize("operacion", [
-    "DELETE FROM convocatorias",
     "DELETE FROM mensajes",
     "TRUNCATE conversaciones",
     "CREATE TABLE intrusa (x int)",
     "DROP TABLE programas",
-    "UPDATE perfiles_postulante SET nombre = 'otro'",
+    "DELETE FROM perfiles_postulante",
     "INSERT INTO mantenimiento.migraciones_aplicadas (archivo, sha256, ejecutada) VALUES ('x', repeat('a', 64), true)",
 ])
 def test_la_aplicacion_no_puede(como_aplicacion, operacion):

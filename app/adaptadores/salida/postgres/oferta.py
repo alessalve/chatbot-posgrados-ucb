@@ -111,6 +111,7 @@ class OfertaPostgres:
                            d.porcentaje, d.descripcion
                     FROM descuentos d
                     LEFT JOIN perfiles_postulante pp ON pp.id = d.perfil_id
+                    WHERE d.perfil_id IS NULL OR pp.activo
                     ORDER BY pp.orden NULLS FIRST, d.id
                     """
                 ).fetchall()

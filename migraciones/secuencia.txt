@@ -43,3 +43,4 @@ migraciones/23_usuarios_y_alcance.sql
 migraciones/24_configuracion_simplificada.sql
 migraciones/25_personas_y_revision.sql
 migraciones/26_depuracion_y_reportes.sql
+migraciones/27_panel_acceso.sql
