@@ -12,26 +12,30 @@
 from typing import Literal
 
 from app.aplicacion.chat.interpretacion import declina_datos, extraer_nombre, extraer_telefono
+from app.aplicacion.formato import formatear_telefono
 from app.aplicacion.puertos import RegistroInteresados
 from app.aplicacion.respuestas import Parte
 from app.dominio.conversacion import Conversacion
 
 Intencion = Literal["derivacion", "interes_actual", "interes_futura"]
 
+# Textos de respaldo: la parte derivada normalmente trae su propio texto con el contacto.
 DERIVADA = {
-    "fuera_de_limite": "Esa consulta debe responderla el responsable académico del programa, "
-                       "así que la derivé al coordinador de posgrado.",
-    "atencion_humana": "Derivé tu consulta al coordinador de posgrado para que te atienda una persona.",
+    "fuera_de_limite": "Esa consulta debe responderla una persona, así que la derivé.",
+    "atencion_humana": "Derivé tu consulta para que te atienda una persona.",
 }
-RESPONDERA = "Te escribirá por WhatsApp al número que nos dejaste."
-PROPOSITO = {
-    "derivacion": "con la respuesta",
-    "interes_actual": "sobre este programa",
-    "interes_futura": "cuando se abra la próxima versión",
+# Decisión del 08/12/2026: los datos se registran para el panel (el coordinador o el
+# responsable académico ve los de sus programas y decide si escribe por WhatsApp).
+# Los textos no prometen que alguien escribirá ni que la consulta se responderá.
+RESPONDERA = "Tus datos ya están en la lista de personas interesadas."
+PEDIR_DATOS = {
+    "derivacion": "Si me dejas tu nombre{y_numero}, registro tus datos en la lista de personas interesadas.",
+    "interes_actual": "Para registrar tu interés en este programa, ¿me compartes tu nombre{y_numero}?",
+    "interes_futura": "Para registrar tu interés en la próxima versión, ¿me compartes tu nombre{y_numero}?",
 }
 INTERES_REGISTRADO = {
-    "actual": "Listo, registré tu interés: el coordinador de posgrado te escribirá sobre este programa.",
-    "futura": "Listo, registré tu interés: el coordinador de posgrado te avisará cuando se abra la próxima versión.",
+    "actual": "Listo, registré tu interés en este programa.",
+    "futura": "Listo, registré tu interés en la próxima versión.",
 }
 FALTA_TELEFONO = "¿Me compartes también tu número de celular? Por ejemplo: 71234567."
 FALTA_NOMBRE = "¿Me dices también tu nombre?"
@@ -41,13 +45,8 @@ NO_GUARDADO = "Está bien, no guardé tus datos."
 def pedir_contacto(conversacion: Conversacion, intencion: Intencion) -> Parte:
     """Pide los datos diciendo para qué. En WhatsApp el número ya se conoce."""
     conversacion.preguntar("datos_contacto", [intencion])
-    proposito = PROPOSITO[intencion]
-    if conversacion.telefono_del_canal():
-        texto = f"Para que el coordinador te escriba {proposito}, ¿me dices tu nombre?"
-    else:
-        texto = (f"Para que el coordinador te escriba por WhatsApp {proposito}, "
-                 "¿me compartes tu nombre y tu número de celular?")
-    return Parte("aclaracion_requerida", texto)
+    y_numero = "" if conversacion.telefono_del_canal() else " y tu número de celular"
+    return Parte("aclaracion_requerida", PEDIR_DATOS[intencion].format(y_numero=y_numero))
 
 
 def aplicar_derivaciones(
@@ -81,7 +80,7 @@ def aplicar_derivaciones(
         if parte.derivacion is None:
             resultado.append(parte)
             continue
-        aviso = DERIVADA[parte.derivacion.motivo]
+        aviso = parte.texto or DERIVADA[parte.derivacion.motivo]
         if conversacion.interesado_id is not None:
             aviso = f"{aviso} {RESPONDERA}"
         resultado.append(Parte("derivada", aviso))
@@ -105,10 +104,6 @@ def registrar_interes(
         return pedir_contacto(conversacion, f"interes_{momento}")
     registro.registrar_interes(conversacion.interesado_id, convocatoria_id, conversacion.perfil, momento)
     return Parte("respondida", INTERES_REGISTRADO[momento])
-
-
-def formatear_telefono(telefono: str) -> str:
-    return f"+591 {telefono[4:]}" if telefono.startswith("+591") else telefono
 
 
 def responder_datos_contacto(
@@ -140,5 +135,5 @@ def responder_datos_contacto(
         momento = "futura" if intencion == "interes_futura" else "actual"
         registro.registrar_interes(interesado_id, conversacion.convocatoria_id, conversacion.perfil, momento)
 
-    medio = "" if conversacion.telefono_del_canal() else f" al {formatear_telefono(telefono)}"
-    return [Parte("respondida", f"¡Gracias, {nombre}! El coordinador de posgrado te escribirá por WhatsApp{medio}.")]
+    medio = "" if conversacion.telefono_del_canal() else f" ({formatear_telefono(telefono)})"
+    return [Parte("respondida", f"¡Gracias, {nombre}! Registré tus datos{medio} en la lista de personas interesadas.")]

@@ -12,8 +12,10 @@ from app.aplicacion.modelos import (
     ConvocatoriaVigente,
     DatosConsulta,
     DatosInscripcion,
+    DatosTitulacion,
     FichaConvocatoria,
 )
+from app.dominio.contacto import Contacto
 from app.dominio.academico import DatosModulo, RedaccionAcademica
 from app.dominio.conversacion import Conversacion
 from app.dominio.inscripcion import PerfilPostulante
@@ -29,6 +31,10 @@ class CatalogoOferta(Protocol):
 
     def buscar_ficha(self, convocatoria_id: int) -> FichaConvocatoria | None: ...
 
+    def contacto_general(self) -> Contacto | None:
+        """A quién remitir cuando todavía no hay un programa elegido."""
+        ...
+
 
 class CatalogoConsultas(Protocol):
     """Fecha de inicio y pago inicial de un plan (endpoint de diagnóstico)."""
@@ -37,9 +43,17 @@ class CatalogoConsultas(Protocol):
 
 
 class CatalogoInscripcion(Protocol):
-    def listar_perfiles(self) -> list[PerfilPostulante]: ...
+    def listar_perfiles(self, convocatoria_id: int) -> list[PerfilPostulante]: ...
 
     def buscar_inscripcion(self, convocatoria_id: int) -> DatosInscripcion | None: ...
+
+    def buscar_titulacion(self) -> DatosTitulacion: ...
+
+
+class CatalogoArchivos(Protocol):
+    def buscar_archivo(self, archivo_id: int) -> tuple[str, str, str] | None:
+        """(nombre_archivo, tipo_mime, ruta_almacenamiento) de un archivo público vigente."""
+        ...
 
 
 class CatalogoAcademico(Protocol):

@@ -54,6 +54,11 @@ class BusquedaSemantica:
 
     @staticmethod
     def _fichas(modulos: list[DatosModulo]) -> tuple[str, ...]:
+        # Nombre y descripción juntos (decisión del 09/12/2026). Solo llegan módulos con
+        # descripción: el nombre solo no basta para comparar. Medido el 09/12/2026 en
+        # los tres programas con descripciones: 30/30 módulos correctos en primer lugar.
+        # Con solo la descripción también 30/30, pero el RAG completo perdía preguntas
+        # que solo nombra el título («Pruebas de Penetración»): 11/15 frente a 14/15.
         return tuple(f"title: {m.nombre} | text: {m.descripcion}" for m in modulos)
 
     def precalentar(self, modulos: list[DatosModulo]) -> None:

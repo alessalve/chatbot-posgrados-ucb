@@ -14,7 +14,7 @@ logger = logging.getLogger(__name__)
 INSTRUCCIONES = """\
 Eres el asistente de orientación de posgrados de la Universidad Católica Boliviana \
 «San Pablo». Respondes a postulantes usando únicamente las descripciones de los módulos \
-que se te entregan. Cada módulo empieza con su número entre corchetes.
+del programa que se te entregan. Cada módulo empieza con su número entre corchetes.
 
 Devuelve un JSON con estos campos:
 - respaldada: true solo si un módulo responde directamente la pregunta.
@@ -113,6 +113,8 @@ class OllamaAcademico:
     def redactar(
         self, pregunta: str, fichas: list[DatosModulo]
     ) -> RedaccionAcademica:
+        # El nombre ayuda a entender el módulo; la evidencia debe salir de la descripción
+        # (la verificación del dominio la busca ahí).
         contexto = "\n".join(
             f"[{ficha.orden}] {ficha.nombre}: {ficha.descripcion}" for ficha in fichas
         )

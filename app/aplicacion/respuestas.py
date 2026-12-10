@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 from typing import Literal
 
+from app.aplicacion.modelos import Adjunto
 from app.dominio.oferta import EstadoOferta, MotivoNoDisponible, motivo_no_disponible
 
 EstadoRespuesta = Literal[
@@ -31,6 +32,7 @@ CIERRE = "¿Tienes otra duda con la que pueda ayudarte?"
 class RespuestaConsulta:
     estado: EstadoRespuesta
     respuesta: str
+    adjuntos: tuple[Adjunto, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -46,6 +48,8 @@ class Parte:
     # Si está presente, el chat registra una consulta para una persona (ver
     # aplicacion/chat/seguimiento.py). Los demás usos de la parte la ignoran.
     derivacion: Derivacion | None = None
+    # Archivos que se envían con la respuesta (la guía de titulación).
+    adjuntos: tuple[Adjunto, ...] = ()
 
 
 def presentar_partes(partes: list[Parte], saludo: str | None = None) -> RespuestaConsulta:
@@ -74,7 +78,8 @@ def presentar_partes(partes: list[Parte], saludo: str | None = None) -> Respuest
         estado = "respondida"
     else:
         estado = otras[0].estado
-    return RespuestaConsulta(estado, cuerpo)
+    adjuntos = tuple(dict.fromkeys(a for p in partes for a in p.adjuntos))
+    return RespuestaConsulta(estado, cuerpo, adjuntos)
 
 
 def presentar(estado: EstadoRespuesta, texto: str) -> RespuestaConsulta:
@@ -86,10 +91,10 @@ def presentar_parte(parte: Parte | None) -> RespuestaConsulta | None:
 
 
 MENSAJES_NO_DISPONIBLE: dict[MotivoNoDisponible, str] = {
-    "no_publicada": "Esta versión del diplomado todavía no está publicada.",
-    "cancelada": "Esta versión del diplomado fue cancelada.",
-    "finalizada": "Esta versión del diplomado ya finalizó.",
-    "inscripciones_cerradas": "Las inscripciones para esta versión del diplomado están cerradas.",
+    "no_publicada": "Esta versión del programa todavía no está publicada.",
+    "cancelada": "Esta versión del programa fue cancelada.",
+    "finalizada": "Esta versión del programa ya finalizó.",
+    "inscripciones_cerradas": "Las inscripciones para esta versión del programa están cerradas.",
 }
 
 

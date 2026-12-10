@@ -1,15 +1,15 @@
-"""Módulos de la malla y la regla que decide si una respuesta académica está respaldada."""
+"""Contenido académico (módulos, diplomados, trabajo final) y la regla que decide si una
+respuesta académica está respaldada."""
 
 import unicodedata
 from dataclasses import dataclass
-from typing import Literal
 
 
 @dataclass(frozen=True)
 class DatosModulo:
     orden: int
     nombre: str
-    tipo: Literal["modulo", "trabajo_final"]
+    tipo: str  # del catálogo tipos_contenido_academico: modulo, diplomado, trabajo_final
     descripcion: str | None
 
 

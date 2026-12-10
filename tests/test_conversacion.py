@@ -19,13 +19,25 @@ from app.aplicacion.chat.interpretacion import (
     segmentos,
     sin_tildes,
 )
-from app.aplicacion.consultas.academica import FUERA_DE_ALCANCE
-from app.aplicacion.consultas.ficha import describir_cuenta, describir_modalidad, describir_plan
+from app.aplicacion.consultas.contacto import fuera_de_alcance
+from app.dominio.contacto import Contacto
+from app.aplicacion.consultas.ficha import (
+    describir_cuenta,
+    describir_duracion_tema,
+    describir_fechas,
+    describir_general,
+    describir_inversion,
+    describir_modalidad,
+    describir_objetivo,
+    describir_perfil_egreso,
+    describir_plan,
+)
 from app.aplicacion.modelos import (
     Candidato,
     ConvocatoriaVigente,
     CuentaBancaria,
     DatosInscripcion,
+    Descuento,
     FichaConvocatoria,
     ModuloResumen,
     PlanDetalle,
@@ -47,8 +59,13 @@ PERFILES = [
 ]
 
 REGULAR = PlanDetalle("Regular", Decimal("4300.00"), Decimal("1000.00"), 4, Decimal("825.00"), "BOB", True)
-PRONTO = PlanDetalle("Pronto pago", Decimal("3956.00"), Decimal("3956.00"), 0, None, "BOB", True)
+# El pago al contado es un descuento que se informa tal cual (migración 20).
+CONTADO = Descuento("Pago al contado", None, None, Decimal("8.00"), False, None,
+                    "El pago debe ser realizado antes del primer día de clases.", por_pago_al_contado=True)
 CUENTA = CuentaBancaria("Banco Ejemplo", "Corriente", "0000000", "Universidad de prueba", "123", True, True)
+
+
+CONTACTO = Contacto("Yanina Galaburda", "responsable de la carrera de Ingeniería de Sistemas")
 
 
 def ficha(convocatoria: ConvocatoriaVigente) -> FichaConvocatoria:
@@ -57,8 +74,8 @@ def ficha(convocatoria: ConvocatoriaVigente) -> FichaConvocatoria:
         programa=convocatoria.programa,
         numero_version=convocatoria.numero_version,
         estado_oferta=convocatoria.estado_oferta,
-        resumen="Resumen del programa.",
-        aprendizajes="Desarrollo seguro y DevSecOps.",
+        objetivo="Formar profesionales en desarrollo seguro.\n\nObjetivos específicos:\n1. Uno.",
+        perfil_egreso="Integra la seguridad en el ciclo de vida del software.",
         modalidad="virtual",
         descripcion_modalidad="Las actividades se realizan en línea.",
         fecha_inicio=date(2026, 11, 24),
@@ -68,15 +85,15 @@ def ficha(convocatoria: ConvocatoriaVigente) -> FichaConvocatoria:
             ModuloResumen(1, "Fundamentos", "modulo", ["Docente Uno"]),
             ModuloResumen(2, "Trabajo final", "trabajo_final", []),
         ],
-        planes=[REGULAR, PRONTO],
+        planes=[REGULAR],
         cuentas=[CUENTA],
+        descuentos=[CONTADO],
+        contacto=CONTACTO,
     )
 
 
-PASOS = [
-    PasoProcedimiento(1, "Agenda la cita de titulación.", ["titulacion_diplomado"]),
-    PasoProcedimiento(2, "Completa el formulario: {formulario}", []),
-]
+PASOS = [PasoProcedimiento(2, "Completa el formulario: {formulario}")]
+PASOS_TITULACION = [PasoProcedimiento(1, "Agenda la cita de titulación.")]
 
 
 class Registro:
@@ -106,7 +123,7 @@ class Catalogo:
     def listar_vigentes(self):
         return self.vigentes
 
-    def listar_perfiles(self):
+    def listar_perfiles(self, convocatoria_id):
         return PERFILES
 
     def buscar_ficha(self, convocatoria_id):
@@ -114,9 +131,17 @@ class Catalogo:
 
     def buscar_inscripcion(self, convocatoria_id):
         return DatosInscripcion(
-            "inscripciones_abiertas", PERFILES, PASOS,
-            [PlanResumen("Regular", Decimal("1000.00"), "BOB")],
-            "https://formulario.ejemplo/", "Sistemas", "Directora", "https://agenda.ejemplo/",
+            estado_oferta="inscripciones_abiertas",
+            perfiles=PERFILES,
+            pasos=PASOS,
+            pasos_titulacion=PASOS_TITULACION,
+            planes=[PlanResumen("Regular", Decimal("1000.00"), "BOB")],
+            formulario="https://formulario.ejemplo/",
+            carrera="Sistemas",
+            director="Directora",
+            responsable="Responsable",
+            coordinador="Coordinador",
+            coordinador_telefono=None,
         )
 
     def estado_convocatoria(self, convocatoria_id):
@@ -229,9 +254,9 @@ def test_primer_mensaje_con_el_nombre_del_programa_da_informacion_general():
     assert r.temas == ["informacion_general"]
     # «Buen día» es un saludo: la respuesta empieza saludando.
     assert r.respuesta.startswith(
-        "¡Hola! Te cuento sobre el Diplomado en Ciberseguridad de Desarrollo y Operaciones (5.ª versión)."
+        "¡Hola! Te cuento sobre el programa Diplomado en Ciberseguridad de Desarrollo y Operaciones (5.ª versión)."
     )
-    assert "Módulos:\n1. Fundamentos\n2. Trabajo final" in r.respuesta
+    assert "Contenido académico:\n1. Fundamentos\n2. Trabajo final" in r.respuesta
     assert "Regular: Bs 4.300,00 en total" in r.respuesta
     assert r.respuesta.endswith(CIERRE)
 
@@ -239,7 +264,7 @@ def test_primer_mensaje_con_el_nombre_del_programa_da_informacion_general():
 def test_hola_con_una_sola_convocatoria_la_presenta():
     (r,) = charlar(servicios(), "hola")
     assert r.respuesta.startswith(
-        "¡Hola! Actualmente tenemos abierta la inscripción del Diplomado en "
+        "¡Hola! Actualmente tenemos abierta la inscripción del programa Diplomado en "
         "Ciberseguridad de Desarrollo y Operaciones (5.ª versión)."
     )
     # Todavía no preguntó nada: no corresponde «¿Tienes otra duda…?».
@@ -251,11 +276,12 @@ def test_varias_convocatorias_se_pregunta_y_se_elige_por_numero():
     s = servicios(vigentes=(CIBER, DATOS))
     menu, elegida = charlar(s, "hola", "2")
     assert menu.estado == "aclaracion_requerida"
-    assert menu.respuesta == (
-        "¡Hola! ¿Sobre qué programa quieres información?\n"
-        "1. Diplomado en Ciberseguridad de Desarrollo y Operaciones (5.ª versión)\n"
-        "2. Diplomado en Analítica de Datos (2.ª versión)"
+    assert menu.respuesta.startswith(
+        "¡Hola! Estos son nuestros programas de posgrado:\n"
+        "1. Diplomado en Ciberseguridad de Desarrollo y Operaciones (5.ª versión) · inscripciones abiertas\n"
+        "2. Diplomado en Analítica de Datos (2.ª versión) · inscripciones abiertas\n\n"
     )
+    assert menu.respuesta.endswith("¿Sobre cuál quieres información? Escribe su número o su nombre.")
     assert "Analítica de Datos" in elegida.respuesta
 
 
@@ -277,7 +303,7 @@ def test_la_convocatoria_elegida_se_recuerda():
 def test_nombrar_otro_programa_cambia_la_convocatoria():
     s = servicios(vigentes=(CIBER, DATOS))
     *_, r = charlar(s, "info del diplomado de ciberseguridad", "¿y el diplomado de analítica de datos cuánto cuesta?")
-    assert r.respuesta.startswith("Ahora te ayudo con el Diplomado en Analítica de Datos (2.ª versión).")
+    assert r.respuesta.startswith("Ahora te ayudo con el programa Diplomado en Analítica de Datos (2.ª versión).")
 
 
 def test_sin_convocatorias_vigentes():
@@ -293,18 +319,21 @@ def test_dos_preguntas_en_un_mensaje_se_responden_juntas():
     assert r.temas == ["inversion", "fechas"]
     assert "¡Claro!" not in r.respuesta
     assert r.respuesta.count(CIERRE) == 1
-    assert r.respuesta.index("La inversión") < r.respuesta.index("El diplomado inicia")
+    assert r.respuesta.index("La inversión") < r.respuesta.index("El programa inicia")
 
 
-def test_como_maximo_dos_temas_por_mensaje():
-    (r,) = charlar(servicios(), "¿Cuánto cuesta? ¿Cuándo empieza? ¿Quiénes son los docentes?")
-    assert r.temas == ["inversion", "fechas"]
-    assert "docentes" not in r.respuesta
+def test_como_maximo_tres_temas_por_mensaje():
+    (r,) = charlar(
+        servicios(),
+        "¿Cuánto cuesta? ¿Cuándo empieza? ¿Quiénes son los docentes? ¿Cuáles son los requisitos?",
+    )
+    assert r.temas == ["inversion", "fechas", "docentes"]
+    assert "requisitos" not in r.respuesta.lower()
 
 
 def test_saludo_con_pregunta_empieza_con_hola():
     (r,) = charlar(servicios(), "Hola, ¿cuándo empieza?")
-    assert r.respuesta.startswith("¡Hola! El diplomado inicia el 24/11/2026")
+    assert r.respuesta.startswith("¡Hola! El programa inicia el 24/11/2026")
     assert "¡Claro!" not in r.respuesta
 
 
@@ -327,7 +356,8 @@ def test_mensaje_fuera_de_alcance_no_llama_al_modelo():
     generador = Generador()
     (r,) = charlar(servicios(similitud=0.05, generador=generador), "recetas de cocina")
     assert not generador.llamado
-    assert FUERA_DE_ALCANCE in r.respuesta
+    assert fuera_de_alcance(CONTACTO) in r.respuesta
+    assert "Yanina Galaburda (responsable de la carrera de Ingeniería de Sistemas)" in r.respuesta
 
 
 # --- Perfil -----------------------------------------------------------------------------
@@ -433,7 +463,52 @@ def test_describir_planes():
     assert describir_plan(REGULAR) == (
         "Regular: Bs 4.300,00 en total, con un pago inicial de Bs 1.000,00 y 4 cuotas de Bs 825,00."
     )
-    assert describir_plan(PRONTO) == "Pronto pago: un único pago de Bs 3.956,00."
+    # Sin plan calculado al contado: el descuento se informa con su porcentaje.
+    assert describir_inversion(ficha(CIBER)).texto == (
+        "La inversión tiene estos planes:\n"
+        "• Regular: Bs 4.300,00 en total, con un pago inicial de Bs 1.000,00 y 4 cuotas de Bs 825,00.\n"
+        "• Pago al contado: 8 % de descuento, para todos los perfiles. "
+        "El pago debe ser realizado antes del primer día de clases.\n"
+        "El pago inicial del plan que elijas es un requisito para la inscripción."
+    )
+
+
+def test_las_fechas_con_el_prefijo_general():
+    assert describir_fechas(ficha(CIBER)).texto == (
+        "El programa inicia el 24/11/2026 y su conclusión está programada para el 09/06/2027."
+    )
+
+
+@pytest.mark.parametrize(
+    ("duracion", "horas", "esperado"),
+    [
+        ("6 meses", 880, "Dura 6 meses (880 horas académicas)."),
+        ("8 semestres", None, "Dura 8 semestres."),
+        ("18 meses, sin incluir la elaboración de la tesis", None,
+         "Dura 18 meses, sin incluir la elaboración de la tesis."),
+    ],
+)
+def test_la_duracion_se_responde_tal_como_se_publica(duracion, horas, esperado):
+    # Sin fecha de inicio, la duración se responde igual (decisión del 09/12/2026).
+    datos = replace(ficha(CIBER), fecha_inicio=None, fecha_fin=None, duracion=duracion, horas_academicas=horas)
+    assert describir_duracion_tema(datos).texto == esperado
+    assert esperado in describir_general(datos).texto
+
+
+def test_objetivo_y_perfil_de_egreso():
+    datos = ficha(CIBER)
+    assert describir_objetivo(datos).texto == (
+        "Objetivo del programa Diplomado en Ciberseguridad de Desarrollo y Operaciones (5.ª versión):\n"
+        "Formar profesionales en desarrollo seguro.\n\nObjetivos específicos:\n1. Uno."
+    )
+    assert describir_perfil_egreso(datos).estado == "respondida"
+    assert describir_objetivo(replace(datos, objetivo=None)).estado == "informacion_insuficiente"
+
+
+def test_la_informacion_general_muestra_solo_el_objetivo_general():
+    texto = describir_general(ficha(CIBER)).texto
+    assert "Objetivo: Formar profesionales en desarrollo seguro." in texto
+    assert "Objetivos específicos" not in texto
 
 
 def test_describir_cuenta():
@@ -443,9 +518,22 @@ def test_describir_cuenta():
     )
 
 
-def test_modalidad_sin_horario_lo_indica_por_confirmar():
+def test_modalidad_sin_horario_da_lo_que_hay_sin_avisos():
     parte = describir_modalidad(ficha(CIBER))
-    assert parte.texto == (
-        "La modalidad es virtual. Las actividades se realizan en línea.\n"
-        "El horario de las clases está por confirmar."
-    )
+    assert parte.texto == "La modalidad es virtual. Las actividades se realizan en línea."
+
+
+class ClasificadorQueAdivinaContenido:
+    """Como los embeddings reales con «diplomado de ciberseguridad»: adivinan un tema."""
+
+    def puntuar(self, texto):
+        return {"contenido": 0.9}
+
+
+def test_un_mensaje_que_solo_nombra_el_programa_da_la_informacion_general():
+    s = replace(servicios(vigentes=(CIBER, DATOS)), clasificador=ClasificadorQueAdivinaContenido())
+    (r,) = charlar(s, "diplomado de ciberseguridad")
+    assert r.temas == ["informacion_general"]
+    assert "fuera de mi alcance" not in r.respuesta
+    (r,) = charlar(s, "info del diplomado en analítica de datos", sesion="otra-sesion")
+    assert r.temas == ["informacion_general"]

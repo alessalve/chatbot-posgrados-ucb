@@ -14,6 +14,7 @@ from app.adaptadores.salida.ollama.clasificador_temas import ClasificadorTemasEm
 from app.adaptadores.salida.ollama.embeddings import BusquedaSemantica
 from app.adaptadores.salida.ollama.generador import OllamaAcademico
 from app.adaptadores.salida.postgres.academico import AcademicoPostgres
+from app.adaptadores.salida.postgres.archivos import ArchivosPostgres
 from app.adaptadores.salida.postgres.conexion import fabrica_conexiones
 from app.adaptadores.salida.postgres.conversaciones import RegistroConversacionesPostgres
 from app.adaptadores.salida.postgres.inscripcion import InscripcionPostgres
@@ -31,6 +32,7 @@ logger = logging.getLogger(__name__)
 @dataclass(frozen=True)
 class Componentes:
     oferta: OfertaPostgres
+    archivos: ArchivosPostgres
     inscripcion: InscripcionPostgres
     academico: AcademicoPostgres
     registro: RegistroConversacionesPostgres
@@ -52,7 +54,7 @@ def construir(config: Configuracion) -> Componentes:
         config.postgres_contrasena_app if usar_app else config.postgres_contrasena,
     )
     oferta = OfertaPostgres(conectar)
-    inscripcion = InscripcionPostgres(conectar)
+    inscripcion = InscripcionPostgres(conectar, f"{config.url_publica}/archivos")
     academico = AcademicoPostgres(conectar)
     registro = RegistroConversacionesPostgres(conectar)
     buscador = BusquedaSemantica(
@@ -83,7 +85,7 @@ def construir(config: Configuracion) -> Componentes:
         turnos=Turnos(config.maximo_simultaneos, config.espera_maxima),
     )
     return Componentes(
-        oferta, inscripcion, academico, registro, buscador, clasificador, generador, chat
+        oferta, ArchivosPostgres(conectar), inscripcion, academico, registro, buscador, clasificador, generador, chat
     )
 
 

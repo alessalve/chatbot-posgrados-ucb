@@ -102,7 +102,7 @@ def test_coincidencia_en_dos_modulos_los_lista():
         CatalogoV5(), NoDebeLlamarse(), 1, None, "¿veremos desarrollo seguro?",
         buscador=NoDebeLlamarse(), umbral_similitud=0.2, maximo_fichas=3,
     )
-    assert parte.texto.startswith("Esto se aborda en estos módulos:\n• Módulo 1, «Fundamentos")
+    assert parte.texto.startswith("Esto se aborda en estas partes del programa:\n• Módulo 1, «Fundamentos")
     assert "• Módulo 4, «Seguridad en Aplicaciones Web»" in parte.texto
 
 

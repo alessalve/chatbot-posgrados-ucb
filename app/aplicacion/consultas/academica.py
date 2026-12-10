@@ -1,4 +1,4 @@
-"""Consultas sobre los contenidos de los módulos, con RAG (recuperación,
+"""Consultas sobre el contenido académico (módulos, diplomados), con RAG (recuperación,
 generación y verificación)."""
 
 import logging
@@ -16,12 +16,12 @@ from app.dominio.academico import DatosModulo, revisar_redaccion
 
 logger = logging.getLogger(__name__)
 
-SIN_PREGUNTA = "Escribe tu pregunta sobre los contenidos del diplomado."
+SIN_PREGUNTA = "Escribe tu pregunta sobre el contenido académico del programa."
 # Ningún módulo se parece a la pregunta: suele ser un tema ajeno al diplomado
 # («¿hay estacionamiento?»), así que no se deriva automáticamente, pero se ofrece.
 FUERA_DE_ALCANCE = (
-    "No encontré información sobre eso en los contenidos de los módulos del "
-    "diplomado. Puedo ayudarte con lo que se aborda en cada módulo, la fecha de "
+    "No encontré información sobre eso en el contenido académico del programa. "
+    "Puedo ayudarte con lo que se aborda en cada módulo, la fecha de "
     "inicio o los planes de pago. Si necesitas que una persona te responda, escribe "
     "«quiero hablar con una persona»."
 )
@@ -38,9 +38,11 @@ SIN_EVIDENCIA = (
 
 
 def presentar_modulo(modulo: DatosModulo) -> str:
-    if modulo.tipo == "trabajo_final":
-        return f"Esto corresponde al «{modulo.nombre}» del diplomado."
-    return f"Esto se aborda en el módulo {modulo.orden}, «{modulo.nombre}»."
+    """Un módulo se nombra con su número; un diplomado de una maestría o el trabajo
+    final, por su nombre."""
+    if modulo.tipo == "modulo":
+        return f"Esto se aborda en el módulo {modulo.orden}, «{modulo.nombre}»."
+    return f"Esto se aborda en el «{modulo.nombre}»."
 
 
 def presentar_coincidencias(modulos: list[DatosModulo]) -> str:
@@ -49,12 +51,12 @@ def presentar_coincidencias(modulos: list[DatosModulo]) -> str:
         modulo = modulos[0]
         return f"{presentar_modulo(modulo)} {modulo.descripcion.strip()}"
     lineas = "\n".join(
-        f"• «{m.nombre}»: {m.descripcion.strip()}"
-        if m.tipo == "trabajo_final"
-        else f"• Módulo {m.orden}, «{m.nombre}»: {m.descripcion.strip()}"
+        f"• Módulo {m.orden}, «{m.nombre}»: {m.descripcion.strip()}"
+        if m.tipo == "modulo"
+        else f"• «{m.nombre}»: {m.descripcion.strip()}"
         for m in modulos
     )
-    return f"Esto se aborda en estos módulos:\n{lineas}"
+    return f"Esto se aborda en estas partes del programa:\n{lineas}"
 
 
 def atender_consulta_academica(

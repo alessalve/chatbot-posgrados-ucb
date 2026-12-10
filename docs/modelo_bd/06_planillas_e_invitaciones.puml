@@ -1,5 +1,5 @@
 @startuml 06_planillas_e_invitaciones
-' Módulo 8: planillas e invitaciones (migración 09).
+' Módulo 8: planillas e invitaciones (migraciones 09 y 13; actualizado el 08/12/2026).
 
 set separator none
 skinparam shadowing false
@@ -31,9 +31,6 @@ class "convocatorias\n<size:10>módulo 2</size>" as convocatorias <<referencia>>
 class "enlaces\n<size:10>módulo 4 · grupos de WhatsApp</size>" as enlaces <<referencia>> {
   id : bigint {PK}
 }
-class "docentes\n<size:10>módulo 2</size>" as docentes <<referencia>> {
-  id : bigint {PK}
-}
 class "usuarios\n<size:10>módulo 7</size>" as usuarios <<referencia>> {
   id : bigint {PK}
 }
@@ -52,8 +49,7 @@ package "8. Planillas e invitaciones" {
   class envios_invitacion <<implementada>> {
     id : bigint {PK}
     enlace_id : bigint {FK}
-    inscripcion_id : bigint {FK} [0..1]
-    docente_id : bigint {FK} [0..1]
+    inscripcion_id : bigint {FK}
     estado : text
     plantilla_meta : text [0..1]
     id_mensaje_meta : text {UQ} [0..1]
@@ -86,8 +82,7 @@ package "8. Planillas e invitaciones" {
 
 interesados "1" -down- "0..*" inscripciones : se inscribe >
 convocatorias "1" -down- "0..*" inscripciones
-inscripciones "0..1" -right- "0..*" envios_invitacion : destinatario >
-docentes "0..1" -down- "0..*" envios_invitacion : destinatario >
+inscripciones "1" -right- "0..*" envios_invitacion : destinatario >
 enlaces "1" -down- "0..*" envios_invitacion : grupo >
 usuarios "1" -down- "0..*" importaciones_planilla : sube >
 importaciones_planilla "1" -down- "0..*" importaciones_detalle : resultado por fila >
@@ -95,8 +90,9 @@ importaciones_planilla "1" -down- "0..*" importaciones_detalle : resultado por f
 legend bottom
   Celeste: implementada · Gris: tabla de otro módulo (solo su clave)
   inscripciones: confirmadas por el coordinador según la plataforma institucional; una vigente por persona y convocatoria
-  envios_invitacion: destinatario es una inscripción o un docente, nunca ambos (CHECK); un trigger valida que el grupo
-  sea del tipo y de la convocatoria del destinatario; nadie recibe dos veces la misma invitación (salvo reintentar un fallo)
+  envios_invitacion: el destinatario es una inscripción vigente; un trigger valida que el enlace sea el grupo_estudiantes
+  de su misma versión; nadie recibe dos veces la misma invitación (salvo reintentar un fallo)
+  La migración 13 quitó la invitación de docentes (enlace grupo_docentes y envios_invitacion.docente_id)
   importaciones_planilla.tipo dice de qué tabla es importaciones_detalle.registro_id
   Por claridad se omiten las referencias a usuarios de inscripciones.confirmado_por y envios_invitacion.solicitado_por
 endlegend

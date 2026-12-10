@@ -40,6 +40,10 @@ class Configuracion:
     # Con PILOTO_PUBLICO=true (al exponer la API con un túnel) se ocultan la
     # documentación interactiva y el endpoint de diagnóstico /consultas.
     piloto_publico: bool
+    # Archivos que sirve la API (guía de titulación, brochures): carpeta local fuera
+    # del repositorio y dirección con la que el chat arma los enlaces.
+    almacenamiento: Path
+    url_publica: str
 
 
 def cargar_configuracion(raiz: Path = RAIZ) -> Configuracion:
@@ -69,8 +73,8 @@ def cargar_configuracion(raiz: Path = RAIZ) -> Configuracion:
         ollama_url=texto("OLLAMA_URL", "http://127.0.0.1:11434"),
         ollama_modelo=texto("OLLAMA_MODELO", "qwen3.5:4b"),
         ollama_modelo_embeddings=texto("OLLAMA_MODELO_EMBEDDINGS", "embeddinggemma"),
-        umbral_similitud=float(texto("RAG_UMBRAL_SIMILITUD", "0.20")),
-        maximo_fichas=int(texto("RAG_MAXIMO_FICHAS", "3")),
+        umbral_similitud=float(texto("RAG_UMBRAL_SIMILITUD", "0.30")),
+        maximo_fichas=int(texto("RAG_MAXIMO_FICHAS", "2")),
         umbral_tema=float(texto("CHAT_UMBRAL_TEMA", "0.70")),
         maximo_simultaneos=int(texto("CHAT_MAXIMO_SIMULTANEOS", "10")),
         espera_maxima=float(texto("CHAT_ESPERA_MAXIMA", "60")),
@@ -80,4 +84,6 @@ def cargar_configuracion(raiz: Path = RAIZ) -> Configuracion:
         precalentar=activado("PRECALENTAR", "true"),
         clave_prueba=texto("CLAVE_PRUEBA", ""),
         piloto_publico=activado("PILOTO_PUBLICO", "false"),
+        almacenamiento=raiz / texto("ALMACENAMIENTO", "almacenamiento"),  # relativo a la raíz
+        url_publica=texto("URL_PUBLICA", "http://127.0.0.1:8000").rstrip("/"),
     )

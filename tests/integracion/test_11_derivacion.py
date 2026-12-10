@@ -78,3 +78,47 @@ def test_la_conversacion_guarda_a_la_persona_y_sus_consultas_se_vinculan(adaptad
             "SELECT interesado_id, mensaje_id, estado, contexto FROM consultas_pendientes WHERE id = %s", (consulta,)
         ).fetchone()
     assert fila == (persona, mensaje, "abierta", {"temas": ["contenido"]})
+
+
+# --- Vigencia del contexto (24 horas desde el último mensaje) --------------------------
+
+
+def _conversacion_con_contexto(registro, conectar_app, convocatoria, sesion, horas_sin_mensajes):
+    conversacion = registro.abrir("web", sesion)
+    conversacion.convocatoria_id = convocatoria
+    conversacion.perfil = "alumni"
+    conversacion.preguntar("perfil", ["inscripcion"], "¿cómo me inscribo?")
+    registro.actualizar(conversacion)
+    with conectar_app() as conexion:
+        conexion.execute(
+            "UPDATE conversaciones SET ultimo_mensaje_en = now() - make_interval(hours => %s) WHERE id = %s",
+            (horas_sin_mensajes, conversacion.id),
+        )
+    return conversacion.id
+
+
+def test_despues_de_24_horas_se_olvida_el_programa_y_el_perfil(adaptadores):
+    interesados, registro, conectar_app, convocatoria = adaptadores
+    persona = interesados.guardar_contacto("Lía", "+59100000014", "web")
+    id_ = _conversacion_con_contexto(registro, conectar_app, convocatoria, "sesion-vencida-11", 25)
+    with conectar_app() as conexion:
+        conexion.execute("UPDATE conversaciones SET interesado_id = %s WHERE id = %s", (persona, id_))
+
+    conversacion = registro.abrir("web", "sesion-vencida-11")
+    assert conversacion.id == id_  # la misma conversación, sin el contexto viejo
+    assert (conversacion.convocatoria_id, conversacion.perfil, conversacion.pendiente) == (None, None, None)
+    assert conversacion.texto_pendiente is None and conversacion.temas_pendientes == []
+    assert conversacion.interesado_id == persona  # la persona se conserva
+
+    registro.actualizar(conversacion)  # lo hace el mismo mensaje: queda guardado
+    with conectar_app() as conexion:
+        assert conexion.execute(
+            "SELECT convocatoria_id, perfil FROM conversaciones WHERE id = %s", (id_,)
+        ).fetchone() == (None, None)
+
+
+def test_antes_de_24_horas_se_conserva_el_contexto(adaptadores):
+    _, registro, conectar_app, convocatoria = adaptadores
+    _conversacion_con_contexto(registro, conectar_app, convocatoria, "sesion-vigente-11", 23)
+    conversacion = registro.abrir("web", "sesion-vigente-11")
+    assert (conversacion.convocatoria_id, conversacion.perfil, conversacion.pendiente) == (convocatoria, "alumni", "perfil")

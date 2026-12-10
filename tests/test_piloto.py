@@ -39,6 +39,12 @@ from tests.test_conversacion import (
         ("a qué cuenta deposito", "medios_pago"),
         ("cuando termina el diplomado", "fechas"),
         ("quiénes dictan el diplomado", "docentes"),
+        ("cuál es el objetivo del diplomado", "objetivo"),
+        ("cuál es el público objetivo", "publico_objetivo"),  # no es el objetivo del programa
+        ("qué perfil de egreso tiene", "perfil_egreso"),  # no es público objetivo
+        ("qué podré hacer al terminar", "perfil_egreso"),
+        ("cuántas horas académicas son", "duracion"),
+        ("qué documentos necesito", "requisitos"),
         ("voy a aprender pentesting", None),  # sin regla: decide el embedding
     ],
 )
@@ -168,5 +174,6 @@ def test_que_programas_hay():
     (r,) = charlar(servicios(), "que diplomado hay de sistemas")
     assert r.temas == ["programas"]
     assert r.respuesta.startswith(
-        "Actualmente tenemos abierta la inscripción del Diplomado en Ciberseguridad"
+        "Estos son nuestros programas de posgrado:\n"
+        "1. Diplomado en Ciberseguridad de Desarrollo y Operaciones (5.ª versión) · inscripciones abiertas"
     )

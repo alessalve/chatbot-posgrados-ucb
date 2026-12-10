@@ -44,9 +44,9 @@ def resolver_consulta(
 
         fecha = formatear_fecha(datos.fecha_inicio)
         if datos.estado_oferta == "en_curso":
-            return Parte("respondida", f"El diplomado inició el {fecha}.")
+            return Parte("respondida", f"El programa inició el {fecha}.")
 
-        return Parte("respondida", f"El inicio del diplomado está programado para el {fecha}.")
+        return Parte("respondida", f"El inicio del programa está programado para el {fecha}.")
 
     if not datos.planes_disponibles:
         return Parte(

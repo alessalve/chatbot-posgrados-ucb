@@ -54,14 +54,14 @@ def test_inicio_programado():
     r = consultar(V5_REGULAR, "inicio")
     assert r.estado == "respondida"
     assert r.respuesta == (
-        "El inicio del diplomado está programado para el 24/11/2026.\n\n" + CIERRE
+        "El inicio del programa está programado para el 24/11/2026.\n\n" + CIERRE
     )
 
 
 def test_inicio_en_curso_usa_pasado():
     r = consultar(replace(V5_REGULAR, estado_oferta="en_curso"), "inicio")
     assert r.estado == "respondida"
-    assert r.respuesta == "El diplomado inició el 24/11/2026.\n\n" + CIERRE
+    assert r.respuesta == "El programa inició el 24/11/2026.\n\n" + CIERRE
 
 
 def test_inicio_sin_fecha():
@@ -135,7 +135,7 @@ def test_sin_inscripciones_no_ofrece_pago_inicial(estado):
     r = consultar(replace(V5_REGULAR, estado_oferta=estado), "pago_inicial")
     assert r.estado == "convocatoria_no_disponible"
     assert r.respuesta.startswith(
-        "Las inscripciones para esta versión del diplomado están cerradas."
+        "Las inscripciones para esta versión del programa están cerradas."
     )
 
 

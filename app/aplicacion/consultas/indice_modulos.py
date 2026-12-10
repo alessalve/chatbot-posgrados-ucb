@@ -6,7 +6,9 @@ misma estructura que usan los buscadores de texto. Se construye una vez por
 convocatoria y cada búsqueda cuesta unas pocas consultas al diccionario.
 
 Regla de búsqueda (consulta AND): TODAS las palabras de contenido de la pregunta
-deben aparecer en el nombre o la descripción de un mismo módulo. Si falta una sola
+deben aparecer en el nombre o la descripción de un mismo módulo. Solo se indexan
+los módulos del programa que tienen descripción: un módulo sin descripción no
+responde por su nombre solo (decisión del 09/12/2026). Si falta una sola
 («¿veremos desarrollo seguro en Python?»), no hay coincidencia literal y la
 pregunta sigue al RAG, donde Qwen decide con la regla del tema concreto.
 """
@@ -32,6 +34,7 @@ PALABRAS_VACIAS = frozenset(
     tocan tocara ensenaremos llevar llevaremos llevare dictan dicta parte
     diplomado diplomados modulo modulos curso cursos programa clase clases materia materias
     contenido contenidos malla
+    quiero quisiera saber gustaria consultar preguntar decir podria podrian puedes favor
     """.split()
 )
 

@@ -2,10 +2,10 @@
 
 from typing import Literal
 
-from psycopg.rows import class_row
+from psycopg.rows import dict_row
 
 from app.adaptadores.salida.postgres.conexion import Conectar
-from app.dominio.conversacion import Conversacion
+from app.dominio.conversacion import VIGENCIA_CONTEXTO, Conversacion
 
 
 class RegistroConversacionesPostgres:
@@ -24,17 +24,26 @@ class RegistroConversacionesPostgres:
                 """,
                 (canal, identificador),
             )
-            with conexion.cursor(row_factory=class_row(Conversacion)) as cursor:
-                return cursor.execute(
+            # La hora la pone la base (now()), igual que al guardar ultimo_mensaje_en.
+            with conexion.cursor(row_factory=dict_row) as cursor:
+                fila = cursor.execute(
                     """
                     SELECT id, convocatoria_id, perfil, pendiente,
                            temas_pendientes, texto_pendiente, canal,
-                           identificador_externo AS identificador, interesado_id
+                           identificador_externo AS identificador, interesado_id,
+                           mensajes_en_contexto,
+                           ultimo_mensaje_en < now() - %s AS contexto_vencido
                     FROM conversaciones
                     WHERE canal = %s AND identificador_externo = %s AND cerrada_en IS NULL
                     """,
-                    (canal, identificador),
+                    (VIGENCIA_CONTEXTO, canal, identificador),
                 ).fetchone()
+        vencido = fila.pop("contexto_vencido")
+        conversacion = Conversacion(**fila)
+        if vencido:
+            # Queda guardado en la base con el actualizar() del mismo mensaje.
+            conversacion.olvidar_contexto()
+        return conversacion
 
     def actualizar(self, conversacion: Conversacion) -> None:
         with self.conectar() as conexion:
@@ -43,7 +52,8 @@ class RegistroConversacionesPostgres:
                 UPDATE conversaciones
                 SET convocatoria_id = %s, perfil = %s, pendiente = %s,
                     temas_pendientes = %s, texto_pendiente = %s,
-                    interesado_id = %s, ultimo_mensaje_en = now()
+                    interesado_id = %s, mensajes_en_contexto = %s,
+                    ultimo_mensaje_en = now()
                 WHERE id = %s
                 """,
                 (
@@ -53,6 +63,7 @@ class RegistroConversacionesPostgres:
                     conversacion.temas_pendientes,
                     conversacion.texto_pendiente,
                     conversacion.interesado_id,
+                    conversacion.mensajes_en_contexto,
                     conversacion.id,
                 ),
             )

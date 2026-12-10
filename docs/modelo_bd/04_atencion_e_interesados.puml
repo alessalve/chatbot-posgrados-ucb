@@ -47,6 +47,7 @@ package "5. Atención de consultas" {
     cerrada_en : timestamptz [0..1]
     interesado_id : bigint {FK} [0..1]
     depurada_en : timestamptz [0..1]
+    mensajes_en_contexto : integer
   }
   class mensajes <<implementada>> {
     id : bigint {PK}
@@ -136,7 +137,9 @@ legend bottom
   intereses: momento actual (con convocatoria del mismo programa) o futura; un solo interés abierto por programa
   consultas_pendientes.motivo: fuera_de_limite (el chatbot no está autorizado a responderla) o atencion_humana
   conversaciones.pendiente: convocatoria, perfil o datos_contacto · mensajes.estado_respuesta incluye derivada (migración 11)
-  Retención: contexto 24 h; texto e identificador se depuran después; las métricas quedan anónimas
+  conversaciones.mensajes_en_contexto: mensajes atendidos en el contexto actual; desde el 10 el chat recomienda
+  hablar con el responsable o el coordinador del programa, sin mencionar un límite (migración 15)
+  Retención: contexto 24 h (también reinicia el contador); texto e identificador se depuran después; las métricas quedan anónimas
   Por claridad se omiten: intereses.perfil, intereses.convocatoria_id, consultas_pendientes.convocatoria_id
   y mensajes.convocatoria_id, que apuntan a perfiles_postulante y convocatorias (0..1 : 0..*)
 endlegend

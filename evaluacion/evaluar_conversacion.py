@@ -46,6 +46,8 @@ CASOS = [
     ("Hola buenas tardes", ["saludo"]),
     ("gracias, eso era todo", ["despedida"]),
     ("cuando inicia?", ["fechas"]),
+    ("¿cuánto tiempo dura?", ["duracion"]),
+    ("¿y por pronto pago?", ["descuentos"]),
     ("¿Hasta cuándo son las clases?", ["fechas"]),
     ("¿Las clases son en vivo?", ["modalidad"]),
     ("que dias pasan clases", ["modalidad"]),

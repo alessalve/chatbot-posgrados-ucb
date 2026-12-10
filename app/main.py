@@ -11,6 +11,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
+from app.adaptadores.entrada.http.archivos import crear_router_archivos
 from app.adaptadores.entrada.http.chat import crear_router_chat
 from app.adaptadores.entrada.http.diagnostico import crear_router_diagnostico
 from app.adaptadores.entrada.http.pagina import router as router_pagina
@@ -50,6 +51,7 @@ def crear_app(config: Configuracion) -> FastAPI:
 
     aplicacion.include_router(crear_router_chat(componentes.chat, config.clave_prueba))
     aplicacion.include_router(router_pagina)
+    aplicacion.include_router(crear_router_archivos(componentes.archivos, config.almacenamiento))
     if not config.piloto_publico:
         aplicacion.include_router(
             crear_router_diagnostico(

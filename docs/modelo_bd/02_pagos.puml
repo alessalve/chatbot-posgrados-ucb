@@ -1,5 +1,5 @@
 @startuml 02_pagos
-' Módulo 3: pagos (implementado en las migraciones 02, 04 y 07).
+' Módulo 3: pagos (migraciones 02, 04, 07, 13 y 14; actualizado el 08/12/2026).
 
 set separator none
 skinparam shadowing false
@@ -15,6 +15,8 @@ skinparam class {
   BackgroundColor<<referencia>> #EEEEEE
   BorderColor<<referencia>> #9E9E9E
   FontColor<<referencia>> #616161
+  BackgroundColor<<vista>> #E3F2E1
+  BorderColor<<vista>> #2E7D32
 }
 hide methods
 hide circle
@@ -29,7 +31,7 @@ class "convocatorias\n<size:10>módulo 2</size>" as convocatorias <<referencia>>
 package "3. Pagos" {
   class planes_pago <<implementada>> {
     id : bigint {PK}
-    convocatoria_id : bigint {FK}
+    convocatoria_id : bigint {FK, UQ}
     nombre : text
     moneda : text
     monto_total : numeric
@@ -58,15 +60,16 @@ package "3. Pagos" {
   class descuentos <<implementada>> {
     id : bigint {PK}
     tipo_descuento : text
-    perfil : text {FK}
+    perfil : text {FK} [0..1]
     porcentaje : numeric
     es_grupal : boolean
     minimo_personas : integer [0..1]
     convocatoria_id : bigint {FK} [0..1]
     tipo_programa : text {FK} [0..1]
     condiciones : text [0..1]
-    fuente_id : bigint {FK} [0..1]
     vigente : boolean
+    por_pago_al_contado : boolean
+    acumulable_con_contado : boolean
   }
 }
 
@@ -80,17 +83,21 @@ class "tipos_programa\n<size:10>módulo 1</size>" as tipos <<referencia>> {
   codigo : text {PK}
 }
 
-convocatorias "1" -down- "0..*" planes_pago : ofrece >
+convocatorias "1" -down- "0..1" planes_pago : plan a crédito >
 convocatorias "0..1" -down- "0..*" medios_pago : propios o institucionales >
 convocatorias "0..1" -down- "0..*" descuentos
 archivos "0..1" -left- "0..*" medios_pago : imagen del QR >
-perfiles "1" -up- "0..*" descuentos : beneficia >
+perfiles "0..1" -up- "0..*" descuentos : beneficia >
 tipos "0..1" -up- "0..*" descuentos
 
 legend bottom
   Celeste: implementada · Gris: tabla de otro módulo (solo su clave)
+  planes_pago: un solo plan por versión, el plan a crédito (cantidad_cuotas > 0)
+  Los descuentos se informan tal cual, con su porcentaje: el monto con descuento no se calcula (migración 20)
+  descuentos.perfil vacío = todos los perfiles · la regla del contado es para todos y no es grupal
+  acumulable_con_contado: el descuento por perfil se suma al del pago al contado (nunca la regla del contado consigo misma)
   convocatoria_id vacío en medios_pago = medio institucional, común a todos los programas
   descuentos: porcentaje en (0, 100]; minimo_personas solo si es grupal; alcance: convocatoria, tipo de programa o todos (nunca ambos)
-  El chatbot informa el porcentaje y sus condiciones; no calcula el monto final
+  El chat informa el porcentaje de los descuentos por perfil y sus condiciones; no calcula el monto con esos descuentos
 endlegend
 @enduml

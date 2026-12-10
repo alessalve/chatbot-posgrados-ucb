@@ -144,7 +144,7 @@ def test_trabajo_final_se_presenta_sin_numero_de_modulo():
         RedaccionAcademica(True, 6, "mediante una monografía", "Elaborarás una monografía.")
     )
     r = consultar("¿hay que hacer una monografía?", buscador=BuscadorFalso({6: 0.48}), generador=generador)
-    assert r.respuesta.startswith("Esto corresponde al «Trabajo final» del diplomado.")
+    assert r.respuesta.startswith("Esto se aborda en el «Trabajo final».")
 
 
 # --- Recuperación: qué fichas recibe el modelo -------------------------------

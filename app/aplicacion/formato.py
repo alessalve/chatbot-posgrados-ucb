@@ -23,5 +23,10 @@ def formatear_porcentaje(porcentaje: Decimal) -> str:
     return f"{texto} %"
 
 
+def formatear_telefono(telefono: str) -> str:
+    """+59170000000 → «+591 70000000»."""
+    return f"+591 {telefono[4:]}" if telefono.startswith("+591") else telefono
+
+
 def formatear_fecha(fecha: date) -> str:
     return f"{fecha:%d/%m/%Y}"

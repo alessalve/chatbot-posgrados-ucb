@@ -9,7 +9,9 @@ HASH = "$argon2id$v=19$m=65536,t=3,p=4$c2FsdA$aGFzaA"
 
 @pytest.fixture
 def escenario(bd):
-    """Coordinador, una persona inscrita en la V5 y los dos grupos de la V5."""
+    """Coordinador, una persona inscrita en la V5, el grupo de la V5 y el de otra versión.
+
+    Desde la migración 13 solo hay grupos de estudiantes: el de docentes se retiró."""
     depto, convocatoria = bd.execute(
         "SELECT p.departamento_id, c.id FROM convocatorias c JOIN programas p ON p.id = c.programa_id LIMIT 1"
     ).fetchone()
@@ -24,23 +26,19 @@ def escenario(bd):
         "INSERT INTO inscripciones (interesado_id, convocatoria_id, perfil, confirmado_por) "
         "VALUES (%s, %s, 'alumni', %s) RETURNING id", (persona, convocatoria, coordinador),
     ).fetchone()[0]
+    otra = bd.execute("SELECT id FROM convocatorias WHERE id <> %s LIMIT 1", (convocatoria,)).fetchone()[0]
     grupos = {
-        tipo: bd.execute(
-            "INSERT INTO enlaces (convocatoria_id, tipo, url) VALUES (%s, %s, %s) RETURNING id",
-            (convocatoria, tipo, f"https://chat.whatsapp.com/{tipo}"),
+        nombre: bd.execute(
+            "INSERT INTO enlaces (convocatoria_id, tipo, url) VALUES (%s, 'grupo_estudiantes', %s) RETURNING id",
+            (id_convocatoria, f"https://chat.whatsapp.com/{nombre}"),
         ).fetchone()[0]
-        for tipo in ("grupo_estudiantes", "grupo_docentes")
+        for nombre, id_convocatoria in (("grupo_estudiantes", convocatoria), ("otra_version", otra))
     }
-    docente = bd.execute(
-        "SELECT md.docente_id FROM modulos_docentes md JOIN modulos m ON m.id = md.modulo_id "
-        "WHERE m.convocatoria_id = %s LIMIT 1", (convocatoria,),
-    ).fetchone()[0]
     return {"coordinador": coordinador, "persona": persona, "inscripcion": inscripcion, "grupos": grupos,
-            "docente": docente, "convocatoria": convocatoria}
+            "convocatoria": convocatoria}
 
 
 INVITAR_INSCRITO = ("INSERT INTO envios_invitacion (enlace_id, inscripcion_id, solicitado_por) VALUES (%s, %s, %s)")
-INVITAR_DOCENTE = ("INSERT INTO envios_invitacion (enlace_id, docente_id, solicitado_por) VALUES (%s, %s, %s)")
 
 
 # --- Inscripciones ---------------------------------------------------------------------------
@@ -71,9 +69,9 @@ def test_invitar_a_un_inscrito_a_su_grupo(bd, escenario):
     assert not rechaza(bd, INVITAR_INSCRITO, (e["grupos"]["grupo_estudiantes"], e["inscripcion"], e["coordinador"]))
 
 
-def test_un_inscrito_no_va_al_grupo_de_docentes(bd, escenario):
+def test_un_inscrito_no_va_al_grupo_de_otra_version(bd, escenario):
     e = escenario
-    assert rechaza(bd, INVITAR_INSCRITO, (e["grupos"]["grupo_docentes"], e["inscripcion"], e["coordinador"]))
+    assert rechaza(bd, INVITAR_INSCRITO, (e["grupos"]["otra_version"], e["inscripcion"], e["coordinador"]))
 
 
 def test_un_inscrito_retirado_no_recibe_el_enlace(bd, escenario):
@@ -82,19 +80,8 @@ def test_un_inscrito_retirado_no_recibe_el_enlace(bd, escenario):
     assert rechaza(bd, INVITAR_INSCRITO, (e["grupos"]["grupo_estudiantes"], e["inscripcion"], e["coordinador"]))
 
 
-def test_un_docente_va_al_grupo_de_docentes_de_su_convocatoria(bd, escenario):
+def test_la_invitacion_exige_una_inscripcion(bd, escenario):
     e = escenario
-    assert not rechaza(bd, INVITAR_DOCENTE, (e["grupos"]["grupo_docentes"], e["docente"], e["coordinador"]))
-    assert rechaza(bd, INVITAR_DOCENTE, (e["grupos"]["grupo_estudiantes"], e["docente"], e["coordinador"]))
-    ajeno = bd.execute("INSERT INTO docentes (nombre_completo) VALUES ('Docente sin módulos') RETURNING id").fetchone()[0]
-    assert rechaza(bd, INVITAR_DOCENTE, (e["grupos"]["grupo_docentes"], ajeno, e["coordinador"]))
-
-
-def test_exactamente_un_destinatario(bd, escenario):
-    e = escenario
-    assert rechaza(bd, "INSERT INTO envios_invitacion (enlace_id, inscripcion_id, docente_id, solicitado_por) "
-                       "VALUES (%s, %s, %s, %s)",
-                   (e["grupos"]["grupo_estudiantes"], e["inscripcion"], e["docente"], e["coordinador"]))
     assert rechaza(bd, "INSERT INTO envios_invitacion (enlace_id, solicitado_por) VALUES (%s, %s)",
                    (e["grupos"]["grupo_estudiantes"], e["coordinador"]))
 

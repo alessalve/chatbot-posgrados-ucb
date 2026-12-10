@@ -1,11 +1,16 @@
-"""Derivación de consultas a una persona y registro de interesados desde el chat."""
+"""Derivación de consultas a una persona y registro de interesados desde el chat.
+
+Desde el 08/12/2026, una consulta que el chat no puede responder no se deriva: se
+dice que está fuera de su alcance y se entrega el contacto. Solo se deriva (y se
+piden los datos) cuando la persona pide hablar con alguien."""
 
 import pytest
 
 from app.aplicacion.chat.interpretacion import declina_datos, extraer_nombre, extraer_telefono
-from app.aplicacion.chat.seguimiento import DERIVADA, NO_GUARDADO, RESPONDERA
+from app.aplicacion.chat.seguimiento import NO_GUARDADO, RESPONDERA
+from app.aplicacion.consultas.contacto import fuera_de_alcance
 from app.dominio.academico import RedaccionAcademica
-from tests.test_conversacion import Interesados, Registro, charlar, servicios
+from tests.test_conversacion import CONTACTO, Interesados, Registro, charlar, servicios
 
 
 class GeneradorSinRespaldo:
@@ -57,22 +62,34 @@ def test_declinar():
 # --- Derivación ---------------------------------------------------------------------------------
 
 
-def test_consulta_fuera_del_limite_se_deriva_y_pide_contacto():
+def test_consulta_sin_respaldo_da_el_contacto_sin_derivar():
     s = s_con()
     (r,) = charlar(s, "¿qué nivel de Python necesito?")
+    assert r.estado == "informacion_insuficiente"
+    assert fuera_de_alcance(CONTACTO) in r.respuesta
+    assert "celular" not in r.respuesta  # no se piden datos
+    assert s.interesados.consultas == []
+
+
+def test_pedir_una_persona_deriva_con_el_contacto_y_pide_los_datos():
+    s = s_con()
+    (r,) = charlar(s, "quiero hablar con una persona")
+    assert r.temas == ["atencion_humana"]
     assert r.estado == "derivada"
-    assert DERIVADA["fuera_de_limite"] in r.respuesta
-    assert "¿me compartes tu nombre y tu número de celular?" in r.respuesta
+    assert r.respuesta.startswith("Puedes comunicarte con Yanina Galaburda")
+    assert "Si me dejas tu nombre y tu número de celular, registro tus datos en la lista de personas interesadas." in r.respuesta
+    # No se promete que alguien responderá desde el panel.
+    assert "te escribirán" not in r.respuesta.lower()
     (consulta,) = s.interesados.consultas
-    assert (consulta["motivo"], consulta["area"]) == ("fuera_de_limite", "academica")
-    assert consulta["pregunta"] == "¿qué nivel de Python necesito?"
+    assert (consulta["motivo"], consulta["area"]) == ("atencion_humana", "general")
+    assert consulta["pregunta"] == "quiero hablar con una persona"
     assert consulta["mensaje_id"] is not None  # el mensaje entrante de origen
 
 
 def test_al_dar_los_datos_se_registra_y_se_vincula_la_consulta():
     s = s_con()
-    _, r = charlar(s, "¿qué nivel de Python necesito?", "Ana Pérez 71234567")
-    assert r.respuesta.startswith("¡Gracias, Ana Pérez! El coordinador de posgrado te escribirá por WhatsApp al +591 71234567.")
+    _, r = charlar(s, "quiero hablar con una persona", "Ana Pérez 71234567")
+    assert r.respuesta.startswith("¡Gracias, Ana Pérez! Registré tus datos (+591 71234567) en la lista de personas interesadas.")
     assert s.interesados.contactos["+59171234567"]["nombres"] == "Ana Pérez"
     assert s.interesados.consultas[0]["interesado_id"] == 1
     assert s.interesados.intereses == [(1, 1, None, "actual")]
@@ -80,39 +97,31 @@ def test_al_dar_los_datos_se_registra_y_se_vincula_la_consulta():
 
 def test_si_ya_dejo_sus_datos_no_se_vuelven_a_pedir():
     s = s_con()
-    *_, r = charlar(s, "¿qué nivel de Python necesito?", "Ana 71234567", "¿se usa Kubernetes?")
+    *_, r = charlar(s, "quiero hablar con una persona", "Ana 71234567", "quiero hablar con alguien")
     assert r.estado == "derivada"
     assert RESPONDERA in r.respuesta
     assert "celular" not in r.respuesta
     assert s.interesados.consultas[1]["interesado_id"] == 1
 
 
-def test_pedir_una_persona_deriva_siempre():
-    s = s_con()
-    (r,) = charlar(s, "quiero hablar con una persona")
-    assert r.temas == ["atencion_humana"]
-    assert DERIVADA["atencion_humana"] in r.respuesta
-    assert s.interesados.consultas[0]["motivo"] == "atencion_humana"
-
-
-def test_un_tema_ajeno_no_se_deriva_solo_se_ofrece():
+def test_un_tema_ajeno_da_el_contacto_sin_derivar():
     s = servicios(similitud=0.0, interesados=Interesados())  # ningún módulo se parece
     (r,) = charlar(s, "¿hay estacionamiento en la universidad?")
     assert r.estado == "informacion_insuficiente"
-    assert "«quiero hablar con una persona»" in r.respuesta
+    assert fuera_de_alcance(CONTACTO) in r.respuesta
     assert s.interesados.consultas == []
 
 
 def test_declinar_no_guarda_datos():
     s = s_con()
-    _, r = charlar(s, "¿qué nivel de Python necesito?", "no, gracias")
+    _, r = charlar(s, "quiero hablar con una persona", "no, gracias")
     assert r.respuesta.startswith(NO_GUARDADO)
     assert s.interesados.contactos == {}
 
 
 def test_si_responde_con_otra_pregunta_se_atiende_la_pregunta():
     s = s_con()
-    _, r = charlar(s, "¿qué nivel de Python necesito?", "¿cuánto cuesta?")
+    _, r = charlar(s, "quiero hablar con una persona", "¿cuánto cuesta?")
     assert r.temas == ["inversion"]
     assert s.interesados.contactos == {}
 
@@ -131,7 +140,7 @@ def test_avisame_de_la_proxima_version():
     s = s_con()
     r1, r2 = charlar(s, "avísenme cuando se abra la próxima versión", "Ana 71234567")
     assert r1.temas == ["registrar_interes"]
-    assert "cuando se abra la próxima versión" in r1.respuesta
+    assert "registrar tu interés en la próxima versión" in r1.respuesta
     assert s.interesados.intereses == [(1, 1, None, "futura")]
     assert r2.respuesta.startswith("¡Gracias, Ana!")
 
@@ -156,6 +165,6 @@ class RegistroWhatsApp(Registro):
 def test_en_whatsapp_solo_pide_el_nombre():
     s = s_con(RegistroWhatsApp())
     r1, r2 = charlar(s, "quiero hablar con una persona", "Ana Pérez")
-    assert r1.respuesta.endswith("¿me dices tu nombre?")
-    assert r2.respuesta.startswith("¡Gracias, Ana Pérez! El coordinador de posgrado te escribirá por WhatsApp.")
+    assert r1.respuesta.endswith("Si me dejas tu nombre, registro tus datos en la lista de personas interesadas.")
+    assert r2.respuesta.startswith("¡Gracias, Ana Pérez! Registré tus datos en la lista de personas interesadas.")
     assert "+59171234567" in s.interesados.contactos

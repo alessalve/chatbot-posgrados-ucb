@@ -42,10 +42,6 @@ def test_una_convocatoria_no_se_copia_de_si_misma(bd, ids):
     assert rechaza(bd, "UPDATE convocatorias SET copiada_de_id = id WHERE id = %s", (ids["convocatoria"],))
 
 
-def test_los_modulos_de_la_v5_tienen_fuente(bd):
-    assert bd.execute("SELECT count(*) FROM modulos WHERE fuente_id IS NULL").fetchone()[0] == 0
-
-
 def test_moneda_en_formato_iso(bd):
     assert rechaza(bd, "UPDATE planes_pago SET moneda = 'Bs'")
 

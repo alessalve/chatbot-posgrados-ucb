@@ -36,10 +36,21 @@ class SolicitudMensaje(BaseModel):
     texto: str = Field(min_length=1, max_length=500)
 
 
+class AdjuntoMensaje(BaseModel):
+    """Un archivo enviado con la respuesta (por ejemplo, la guía de titulación en PDF)."""
+
+    titulo: str
+    nombre_archivo: str
+    tipo_mime: str
+    tamano_bytes: int
+    url: str
+
+
 class RespuestaMensaje(BaseModel):
     mensaje_id: int
     estado: str
     respuesta: str
+    adjuntos: list[AdjuntoMensaje] = []
 
 
 class SolicitudValoracion(BaseModel):
@@ -57,7 +68,10 @@ def crear_router_chat(servicios: ServiciosChat, clave_prueba: str) -> APIRouter:
         with servicios_disponibles():
             respuesta = atender_mensaje(servicios, CANAL, solicitud.sesion, solicitud.texto)
         return RespuestaMensaje(
-            mensaje_id=respuesta.mensaje_id, estado=respuesta.estado, respuesta=respuesta.respuesta
+            mensaje_id=respuesta.mensaje_id,
+            estado=respuesta.estado,
+            respuesta=respuesta.respuesta,
+            adjuntos=[AdjuntoMensaje(**vars(a)) for a in respuesta.adjuntos],
         )
 
     @router.post("/valoraciones", status_code=204)

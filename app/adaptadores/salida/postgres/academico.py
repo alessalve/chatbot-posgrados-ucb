@@ -1,4 +1,4 @@
-"""Módulos de la malla para el RAG: implementa CatalogoAcademico."""
+"""Contenido académico (módulos, diplomados) para el RAG: implementa CatalogoAcademico."""
 
 from psycopg.rows import class_row
 
@@ -25,7 +25,7 @@ class AcademicoPostgres:
                 cursor.execute(
                     """
                     SELECT orden, nombre, tipo, descripcion
-                    FROM modulos
+                    FROM contenidos_academicos
                     WHERE convocatoria_id = %s AND orden = %s
                     """,
                     (convocatoria_id, orden),
@@ -38,9 +38,9 @@ class AcademicoPostgres:
                 cursor.execute(
                     """
                     SELECT orden, nombre, tipo, descripcion
-                    FROM modulos
+                    FROM contenidos_academicos
                     WHERE convocatoria_id = %s
-                      AND btrim(descripcion) <> ''
+                      AND descripcion IS NOT NULL  -- es opcional (migración 16)
                     ORDER BY orden
                     """,
                     (convocatoria_id,),

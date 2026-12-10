@@ -43,6 +43,8 @@ def test_la_ficha_trae_el_descuento_mas_especifico(crear_base):
     with conectar(config, nombre) as conexion:
         migrar(conexion, leer_secuencia(), salida=lambda _: None)
         convocatoria = conexion.execute("SELECT id FROM convocatorias LIMIT 1").fetchone()[0]
+        # Sin los descuentos de la carga 08, para ver solo la regla de especificidad.
+        conexion.execute("DELETE FROM descuentos WHERE NOT por_pago_al_contado")
         conexion.execute(INSERTAR, ("Descuento alumni", "alumni", 10, False, None, None, None))  # general
         conexion.execute(INSERTAR, ("Descuento alumni", "alumni", 20, False, None, convocatoria, None))  # propio
         conexion.execute(INSERTAR, ("Descuento corporativo", "corporativo", 15, True, 3, None, "diplomado"))
@@ -53,6 +55,7 @@ def test_la_ficha_trae_el_descuento_mas_especifico(crear_base):
                                       config.postgres_usuario, config.postgres_contrasena)
     ficha = OfertaPostgres(conectar_app).buscar_ficha(convocatoria)
     assert [(d.tipo, str(d.porcentaje)) for d in ficha.descuentos] == [
+        ("Pago al contado", "8.00"),  # el del pago al contado va primero (migración 20)
         ("Descuento alumni", "20.00"),  # gana el de la convocatoria sobre el general
         ("Descuento corporativo", "15.00"),
     ]

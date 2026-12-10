@@ -1,10 +1,17 @@
 """Pruebas de las reglas del dominio: sin base de datos, sin Ollama y sin dobles."""
 
+from datetime import timedelta
+
 import pytest
 
 from app.dominio.academico import DatosModulo, RedaccionAcademica, revisar_redaccion
-from app.dominio.conversacion import Conversacion
-from app.dominio.inscripcion import PasoProcedimiento, pasos_del_perfil
+from app.dominio.conversacion import VIGENCIA_CONTEXTO, Conversacion
+from app.dominio.inscripcion import (
+    PasoProcedimiento,
+    RequisitoDocumento,
+    pasos_del_perfil,
+    requisitos_por_condicion,
+)
 from app.dominio.oferta import motivo_no_disponible
 
 # --- Estado de la oferta -------------------------------------------------------------
@@ -33,12 +40,29 @@ def test_motivo_no_disponible(estado, tema, motivo):
 # --- Inscripción -----------------------------------------------------------------------
 
 
-def test_un_paso_sin_perfiles_aplica_a_todos():
-    general = PasoProcedimiento(1, "Completa el formulario.", [])
-    titulacion = PasoProcedimiento(2, "Agenda la cita.", ["titulacion_diplomado"])
+def test_solo_quien_se_titula_sigue_los_pasos_de_su_carrera():
+    formulario = PasoProcedimiento(3, "Completa el formulario.")
+    pago = PasoProcedimiento(5, "Paga.")
+    cita = PasoProcedimiento(2, "Agenda la cita.")
+    subir = PasoProcedimiento(4, "Sube el formulario autorizado.")
 
-    assert pasos_del_perfil([general, titulacion], "alumni") == [general]
-    assert pasos_del_perfil([general, titulacion], "titulacion_diplomado") == [general, titulacion]
+    assert pasos_del_perfil([formulario, pago], [cita, subir], "alumni") == [formulario, pago]
+    # Se intercalan por su número de orden.
+    assert pasos_del_perfil([formulario, pago], [cita, subir], "titulacion_diplomado") == [
+        cita, formulario, subir, pago,
+    ]
+
+
+def test_con_el_mismo_orden_va_primero_el_paso_de_la_carrera():
+    institucional = PasoProcedimiento(3, "Completa el formulario.")
+    carrera = PasoProcedimiento(3, "Pide la autorización.")
+    assert pasos_del_perfil([institucional], [carrera], "titulacion_diplomado") == [carrera, institucional]
+
+
+def test_requisitos_indispensables_y_los_que_pueden_entregarse_despues():
+    diploma = RequisitoDocumento("Diploma", None, True)
+    normas = RequisitoDocumento("Normas firmadas", None, False)
+    assert requisitos_por_condicion([normas, diploma]) == ([diploma], [normas])
 
 
 # --- Conversación ----------------------------------------------------------------------
@@ -53,6 +77,21 @@ def test_la_conversacion_recuerda_y_resuelve_su_pregunta():
     assert conversacion.pendiente is None
     assert conversacion.temas_pendientes == []
     assert conversacion.texto_pendiente is None
+
+
+def test_olvidar_el_contexto_conserva_a_la_persona():
+    conversacion = Conversacion(1, convocatoria_id=5, perfil="alumni", interesado_id=9)
+    conversacion.preguntar("perfil", ["inscripcion"], "¿cómo me inscribo?")
+
+    conversacion.olvidar_contexto()
+
+    assert (conversacion.convocatoria_id, conversacion.perfil, conversacion.pendiente) == (None, None, None)
+    assert conversacion.temas_pendientes == [] and conversacion.texto_pendiente is None
+    assert conversacion.interesado_id == 9
+
+
+def test_el_contexto_dura_24_horas():
+    assert VIGENCIA_CONTEXTO == timedelta(hours=24)
 
 
 def test_sin_pregunta_pendiente_no_guarda_temas():

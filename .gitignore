@@ -2,6 +2,11 @@
 .venv/
 __pycache__/
 .pytest_cache/
+# Respaldos de la base y cargas con datos personales: solo en la máquina local.
+/respaldos/
+/datos/locales/
 # docs/: la guía de desarrollo es local; los diagramas del modelo de datos sí se versionan.
 /docs/*
 !/docs/modelo_bd/
+# Archivos que sirve el chat (guías, brochures): solo en la máquina local.
+/almacenamiento/

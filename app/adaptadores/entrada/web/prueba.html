@@ -36,6 +36,14 @@
   .yo .burbuja { background: var(--burbuja-yo); color: var(--burbuja-yo-texto); border-color: transparent; border-bottom-right-radius: 4px; }
   .bot .burbuja { background: var(--burbuja-bot); border-bottom-left-radius: 4px; }
   .bot .burbuja a { color: var(--acento); }
+  .adjunto { display: flex; align-items: center; gap: 10px; margin-top: 6px; padding: 10px 14px;
+    border: 1px solid var(--borde); border-radius: 12px; background: var(--burbuja-bot);
+    color: inherit; text-decoration: none; max-width: 100%; }
+  .adjunto:hover { border-color: var(--acento); }
+  .adjunto .icono { font-size: 1.6em; }
+  .adjunto .detalle { display: flex; flex-direction: column; }
+  .adjunto .nombre { font-weight: 600; overflow-wrap: anywhere; }
+  .adjunto .peso { font-size: 0.85em; opacity: 0.75; }
   .error .burbuja { border-color: var(--error); color: var(--error); }
   .meta { font-size: .78rem; color: var(--tenue); margin-top: 4px; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
   .meta button { font-size: .8rem; padding: 2px 8px; }
@@ -200,6 +208,26 @@
     });
   }
 
+  function tamano(bytes) {
+    return bytes >= 1048576 ? (bytes / 1048576).toFixed(1).replace(".", ",") + " MB"
+                            : Math.max(1, Math.round(bytes / 1024)) + " KB";
+  }
+
+  function agregarAdjuntos(fila, adjuntos) {
+    // Cada archivo se muestra como un documento, igual que en WhatsApp.
+    for (const a of adjuntos || []) {
+      const enlace = document.createElement("a");
+      enlace.className = "adjunto"; enlace.href = a.url; enlace.target = "_blank"; enlace.rel = "noopener noreferrer";
+      const icono = document.createElement("span"); icono.className = "icono"; icono.textContent = "📄";
+      const detalle = document.createElement("span"); detalle.className = "detalle";
+      const nombre = document.createElement("span"); nombre.className = "nombre"; nombre.textContent = a.nombre_archivo;
+      const peso = document.createElement("span"); peso.className = "peso";
+      peso.textContent = (a.tipo_mime === "application/pdf" ? "PDF" : a.tipo_mime) + " · " + tamano(a.tamano_bytes);
+      detalle.append(nombre, peso); enlace.append(icono, detalle);
+      fila.insertBefore(enlace, fila.querySelector(".burbuja").nextSibling);
+    }
+  }
+
   async function mandar(mensaje) {
     mensaje = mensaje.trim();
     if (!mensaje) return;
@@ -213,6 +241,7 @@
       const r = await llamar("/chat/mensajes", { sesion, texto: mensaje });
       espera.remove();
       const fila = agregar("bot", r.respuesta);
+      agregarAdjuntos(fila, r.adjuntos);
       valoracion(fila, r.mensaje_id, ((performance.now() - inicio) / 1000).toFixed(1), r.estado);
     } catch (e) {
       espera.remove();

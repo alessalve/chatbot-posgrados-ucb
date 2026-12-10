@@ -1,5 +1,5 @@
 @startuml 01_organizacion_y_programas
-' Módulos 1 y 2: organización académica, programas y versiones (implementados).
+' Módulos 1 y 2: organización académica, programas y versiones (actualizado el 08/12/2026).
 
 set separator none
 skinparam shadowing false
@@ -26,6 +26,8 @@ package "1. Organización académica" {
   class departamentos <<implementada>> {
     id : bigint {PK}
     nombre : text {UQ}
+    coordinador_nombre : text [0..1]
+    coordinador_telefono : text [0..1]
   }
   class carreras <<implementada>> {
     id : bigint {PK}
@@ -34,7 +36,8 @@ package "1. Organización académica" {
     director_nombre : text [0..1]
     director_correo : text [0..1]
     director_telefono : text [0..1]
-    enlace_agenda_titulacion : text [0..1]
+    responsable_academico_nombre : text [0..1]
+    responsable_academico_telefono : text [0..1]
   }
   class tipos_programa <<implementada>> {
     codigo : text {PK}
@@ -56,12 +59,13 @@ package "2. Programas y versiones" {
     id : bigint {PK}
     programa_id : bigint {FK}
     numero_version : integer
-    resumen : text [0..1]
+    objetivo : text [0..1]
+    perfil_egreso : text [0..1]
     publico_objetivo : text [0..1]
-    aprendizajes : text [0..1]
     modalidad : text [0..1]
     descripcion_modalidad : text [0..1]
-    duracion_meses : integer [0..1]
+    duracion : text [0..1]
+    horas_academicas : integer [0..1]
     fecha_inicio_programada : date [0..1]
     fecha_fin_programada : date [0..1]
     horario_general : text [0..1]
@@ -69,20 +73,20 @@ package "2. Programas y versiones" {
     version : integer
     copiada_de_id : bigint {FK} [0..1]
   }
-  class modulos <<implementada>> {
+  class contenidos_academicos <<implementada>> {
     id : bigint {PK}
     convocatoria_id : bigint {FK}
     orden : integer
     nombre : text
-    tipo : text
+    tipo : text {FK}
     descripcion : text [0..1]
-    fecha_inicio_programada : date [0..1]
-    fecha_fin_programada : date [0..1]
-    fechas_clase_programadas : date[]
-    fuente_id : bigint {FK} [0..1]
   }
-  class "modulos_docentes\n<size:10>tabla intermedia n:n</size>" as modulos_docentes <<implementada>> {
-    modulo_id : bigint {PK, FK}
+  class tipos_contenido_academico <<implementada>> {
+    codigo : text {PK}
+    nombre : text
+  }
+  class "contenidos_docentes\n<size:10>tabla intermedia n:n</size>" as contenidos_docentes <<implementada>> {
+    contenido_id : bigint {PK, FK}
     docente_id : bigint {PK, FK}
   }
   class docentes <<implementada>> {
@@ -93,26 +97,26 @@ package "2. Programas y versiones" {
   }
 }
 
-class "fuentes\n<size:10>módulo 4</size>" as fuentes <<referencia>> {
-  id : bigint {PK}
-}
-
 departamentos "1" -down- "0..*" carreras : agrupa >
 departamentos "1" -down- "0..*" programas : ofrece >
 carreras "0..1" -right- "0..*" programas : respalda >
 tipos_programa "1" -down- "0..*" programas : clasifica >
 programas "1" -down- "0..*" convocatorias : tiene versiones >
 convocatorias "0..1" -right- "0..*" convocatorias : copiada de <
-convocatorias "1" -down- "0..*" modulos : malla >
-modulos "1" -right- "0..*" modulos_docentes
-modulos_docentes "0..*" -right- "1" docentes
-fuentes "0..1" -up- "0..*" modulos : procedencia >
+convocatorias "1" -down- "0..*" contenidos_academicos : contenido académico >
+tipos_contenido_academico "1" -down- "0..*" contenidos_academicos : clasifica >
+contenidos_academicos "1" -right- "0..*" contenidos_docentes
+contenidos_docentes "0..*" -right- "1" docentes
 
 legend bottom
-  Celeste: implementada · Gris: tabla de otro módulo (solo su clave)
+  Celeste: implementada
+  Contacto que da el chat: el responsable académico de la carrera del programa; si no hay, el coordinador del departamento
+  descripcion_modalidad y horario_general guardan el texto de los brochures sin resumir; el horario va solo en horario_general
   estado_oferta: borrador (no público), programada, inscripciones_abiertas, inscripciones_cerradas, en_curso, finalizada, cancelada
   version: concurrencia optimista al editar desde el panel · copiada_de_id: versión de la que se duplicó
   {PK} clave primaria · {FK} clave foránea · {UQ} único · [0..1] admite vacío
-  Relación n:n módulos–docentes = dos relaciones 1:n a través de modulos_docentes
+  Contenido académico: módulos de un diplomado, diplomados de una maestría o trabajo final (tipo del catálogo, migración 18)
+  duracion: tal como se publica («6 meses», «8 semestres»), migración 19
+  Relación n:n contenidos–docentes = dos relaciones 1:n a través de contenidos_docentes
 endlegend
 @enduml

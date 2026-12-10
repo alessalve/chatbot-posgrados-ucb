@@ -1,5 +1,5 @@
 @startuml 03_inscripcion_e_informacion
-' Módulo 4: inscripción e información (implementado en la migración 04).
+' Módulo 4: inscripción e información (migraciones 04, 08, 13 y 15; actualizado el 08/12/2026).
 
 set separator none
 skinparam shadowing false
@@ -25,25 +25,43 @@ title Módulo 4 · Inscripción e información
 class "convocatorias\n<size:10>módulo 2</size>" as convocatorias <<referencia>> {
   id : bigint {PK}
 }
+class "tipos_programa\n<size:10>módulo 1</size>" as tipos <<referencia>> {
+  codigo : text {PK}
+}
+class "carreras\n<size:10>módulo 1</size>" as carreras <<referencia>> {
+  id : bigint {PK}
+}
 
 package "4. Inscripción e información" {
   class pasos_procedimiento <<implementada>> {
     id : bigint {PK}
-    convocatoria_id : bigint {FK}
     orden : integer
     instruccion : text
-    fuente_id : bigint {FK} [0..1]
+    tipo_programa : text {FK} [0..1]
+    vigente : boolean
+  }
+  class pasos_titulacion_diplomado <<implementada>> {
+    id : bigint {PK}
+    carrera_id : bigint {FK}
+    orden : integer
+    instruccion : text
+    vigente : boolean
+  }
+  class reglas_generales <<implementada>> {
+    id : bigint {PK}
+    tipo_programa : text {FK} [0..1]
+    tema : text
+    texto : text
     vigente : boolean
   }
   class requisitos_documentos <<implementada>> {
     id : bigint {PK}
-    convocatoria_id : bigint {FK}
+    tipo_programa : text {FK} [0..1]
     documento : text
     detalle : text [0..1]
-    prioridad : text
+    indispensable : boolean
     plazo_entrega : text [0..1]
     archivo_id : bigint {FK} [0..1]
-    fuente_id : bigint {FK} [0..1]
     vigente : boolean
   }
   class archivos <<implementada>> {
@@ -68,13 +86,16 @@ package "4. Inscripción e información" {
     descripcion : text [0..1]
     vigente : boolean
   }
-  class "pasos_perfiles\n<size:10>tabla intermedia n:n</size>" as pasos_perfiles <<implementada>> {
-    paso_id : bigint {PK, FK}
-    perfil : text {PK, FK}
-  }
-  class "requisitos_perfiles\n<size:10>tabla intermedia n:n</size>" as requisitos_perfiles <<implementada>> {
-    requisito_id : bigint {PK, FK}
-    perfil : text {PK, FK}
+  class contactos_institucionales <<implementada>> {
+    id : bigint {PK}
+    tema : text
+    nombre : text
+    cargo : text [0..1]
+    correo : text [0..1]
+    telefono : text [0..1]
+    interno : text [0..1]
+    orden : integer
+    vigente : boolean
   }
   class perfiles_postulante <<implementada>> {
     codigo : text {PK}
@@ -82,49 +103,34 @@ package "4. Inscripción e información" {
     descripcion : text
     orden : smallint {UQ}
   }
-  class fuentes <<implementada>> {
-    id : bigint {PK}
-    descripcion : text
-    proporcionada_por : text [0..1]
-    recibida_en : date
-  }
-  class reglas_generales <<implementada>> {
-    id : bigint {PK}
-    tipo_programa : text {FK} [0..1]
-    tema : text
-    texto : text
-    fuente_id : bigint {FK} [0..1]
-    vigente : boolean
-  }
 }
 
-class "tipos_programa\n<size:10>módulo 1</size>" as tipos <<referencia>> {
-  codigo : text {PK}
-}
+' Lo que depende del tipo de programa o de la carrera
+tipos "0..1" -down- "0..*" pasos_procedimiento : propios del tipo >
+tipos "0..1" -down- "0..*" reglas_generales : aplica a >
+tipos "0..1" -down- "0..*" requisitos_documentos : propios del tipo >
+carreras "1" -down- "0..*" pasos_titulacion_diplomado : titulación vía diplomado >
 
-' Fila 1 → 2: lo que cuelga de la convocatoria
-convocatorias "1" -down- "0..*" pasos_procedimiento : procedimiento >
-convocatorias "1" -down- "0..*" requisitos_documentos : exige >
+' Lo que cuelga de una versión (o es institucional)
 convocatorias "0..1" -down- "0..*" archivos
 convocatorias "0..1" -down- "0..*" enlaces
+archivos "0..1" -right- "0..*" requisitos_documentos : plantilla de >
 
-' Fila 2 → 3: perfiles a través de las tablas intermedias
-pasos_procedimiento "1" -down- "0..*" pasos_perfiles
-requisitos_documentos "1" -down- "0..*" requisitos_perfiles
-pasos_perfiles "0..*" -down- "1" perfiles_postulante
-requisitos_perfiles "0..*" -down- "1" perfiles_postulante
-requisitos_documentos "0..*" -right- "0..1" archivos : plantilla >
-
-' Procedencia y reglas generales
-fuentes "0..1" -up- "0..*" pasos_procedimiento : procedencia >
-fuentes "0..1" -up- "0..*" requisitos_documentos
-fuentes "0..1" -right- "0..*" reglas_generales
-tipos "0..1" -down- "0..*" reglas_generales : aplica a >
+' Sin claves foráneas dentro del módulo
+enlaces -[hidden]right- contactos_institucionales
+contactos_institucionales -[hidden]right- perfiles_postulante
 
 legend bottom
   Celeste: implementada · Gris: tabla de otro módulo (solo su clave)
-  Un paso o requisito sin filas en su tabla intermedia aplica a todos los perfiles
-  convocatoria_id vacío en enlaces y archivos = institucional
-  fuentes también es la procedencia de modulos (módulo 2)
+  Pasos y requisitos de inscripción son institucionales (sin versión) y valen para todos los perfiles (decisión del 03/12/2026)
+  pasos_procedimiento.tipo_programa vacío = todos los tipos; con tipo, reemplazan a los generales en los programas de ese tipo (migración 15)
+  requisitos_documentos.tipo_programa: la misma regla (migración 17)
+  pasos_titulacion_diplomado: por carrera; el chat los agrega al perfil «Titulación vía diplomado» solo en programas de tipo diplomado
+  archivos.tipo = guia_titulacion: institucional (sin versión), una sola vigente; el chat la entrega con un enlace a /archivos/{id}
+  contactos_institucionales: personas a las que el chat remite por un tema (hoy, titulación); correo o teléfono; interno solo con
+  teléfono; la aplicación solo los lee · Los datos de contacto reales se cargan en local, no en el repositorio
+  enlaces: grupo_estudiantes es de una versión; formulario_inscripcion y normas_posgrado son institucionales
+  perfiles_postulante lo usan descuentos, conversaciones, intereses e inscripciones (módulos 3, 5, 6 y 8)
+  archivos.subido_por apunta a usuarios (módulo 7)
 endlegend
 @enduml
