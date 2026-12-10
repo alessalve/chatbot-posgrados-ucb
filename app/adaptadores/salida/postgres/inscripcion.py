@@ -43,9 +43,9 @@ class InscripcionPostgres:
                            SELECT 1
                            FROM convocatorias c
                            JOIN programas p ON p.id = c.programa_id
-                           JOIN pasos_titulacion_diplomado t
-                             ON t.carrera_id = p.carrera_id AND t.vigente
-                           WHERE c.id = %s AND p.tipo = 'diplomado'
+                           JOIN tipos_programa tp ON tp.id = p.tipo_programa_id
+                           JOIN pasos_titulacion_diplomado t ON t.carrera_id = p.carrera_id
+                           WHERE c.id = %s AND tp.codigo = 'diplomado'
                        )
                     ORDER BY orden
                     """,
@@ -59,21 +59,23 @@ class InscripcionPostgres:
             convocatoria = conexion.execute(
                 """
                 SELECT c.estado_oferta,
-                       p.tipo,
+                       p.tipo_programa_id,
+                       tp.codigo,
                        ca.id,
                        ca.nombre,
                        ca.director_nombre,
-                       ca.responsable_academico_nombre,
-                       ca.responsable_academico_telefono,
-                       d.coordinador_nombre,
-                       d.coordinador_telefono,
+                       k.responsable_nombre,
+                       k.responsable_telefono,
+                       k.coordinador_nombre,
+                       k.coordinador_telefono,
                        (SELECT e.url FROM enlaces e
                         WHERE e.tipo = 'formulario_inscripcion' AND e.vigente) AS formulario,
                        (SELECT e.url FROM enlaces e
                         WHERE e.tipo = 'normas_posgrado' AND e.vigente) AS normas
                 FROM convocatorias c
                 JOIN programas p ON p.id = c.programa_id
-                JOIN departamentos d ON d.id = p.departamento_id
+                JOIN tipos_programa tp ON tp.id = p.tipo_programa_id
+                JOIN contactos_academicos k ON k.programa_id = p.id  -- migración 23
                 LEFT JOIN carreras ca ON ca.id = p.carrera_id
                 WHERE c.id = %s
                 """,
@@ -82,7 +84,7 @@ class InscripcionPostgres:
 
             if convocatoria is None:
                 return None
-            (estado, tipo_programa, carrera_id, carrera, director, responsable, responsable_telefono,
+            (estado, tipo_programa_id, tipo_programa, carrera_id, carrera, director, responsable, responsable_telefono,
              coordinador, coordinador_telefono, formulario, normas) = convocatoria
 
             with conexion.cursor(row_factory=class_row(PasoProcedimiento)) as cursor:
@@ -91,22 +93,21 @@ class InscripcionPostgres:
                 pasos = cursor.execute(
                     """
                     SELECT orden, instruccion
-                    FROM pasos_procedimiento
-                    WHERE vigente
-                      AND tipo_programa IS NOT DISTINCT FROM (
-                          SELECT max(tipo_programa) FROM pasos_procedimiento
-                          WHERE vigente AND tipo_programa = %s
-                      )
+                    FROM pasos_inscripcion
+                    WHERE tipo_programa_id IS NOT DISTINCT FROM (
+                        SELECT max(tipo_programa_id) FROM pasos_inscripcion
+                        WHERE tipo_programa_id = %s
+                    )
                     ORDER BY orden
                     """,
-                    (tipo_programa,),
+                    (tipo_programa_id,),
                 ).fetchall()
                 # Titulación vía diplomado: solo en los programas de tipo diplomado.
                 pasos_titulacion = cursor.execute(
                     """
                     SELECT orden, instruccion
                     FROM pasos_titulacion_diplomado
-                    WHERE carrera_id = %s AND vigente AND %s = 'diplomado'
+                    WHERE carrera_id = %s AND %s = 'diplomado'
                     ORDER BY orden
                     """,
                     (carrera_id, tipo_programa),
@@ -118,7 +119,6 @@ class InscripcionPostgres:
                     SELECT nombre, pago_inicial, moneda
                     FROM planes_pago
                     WHERE convocatoria_id = %s
-                    ORDER BY id
                     """,
                     (convocatoria_id,),
                 ).fetchall()
@@ -127,15 +127,14 @@ class InscripcionPostgres:
                 requisitos = cursor.execute(
                     """
                     SELECT documento, detalle, indispensable, plazo_entrega
-                    FROM requisitos_documentos
-                    WHERE vigente
-                      AND tipo_programa IS NOT DISTINCT FROM (
-                          SELECT max(tipo_programa) FROM requisitos_documentos
-                          WHERE vigente AND tipo_programa = %s
-                      )
+                    FROM requisitos_inscripcion
+                    WHERE tipo_programa_id IS NOT DISTINCT FROM (
+                        SELECT max(tipo_programa_id) FROM requisitos_inscripcion
+                        WHERE tipo_programa_id = %s
+                    )
                     ORDER BY id
                     """,
-                    (tipo_programa,),
+                    (tipo_programa_id,),
                 ).fetchall()
 
         return DatosInscripcion(
@@ -166,10 +165,11 @@ class InscripcionPostgres:
             with conexion.cursor(row_factory=class_row(ContactoInstitucional)) as cursor:
                 contactos = cursor.execute(
                     """
-                    SELECT nombre, cargo, correo, telefono, interno
-                    FROM contactos_institucionales
-                    WHERE tema = 'titulacion' AND vigente
-                    ORDER BY orden
+                    SELECT ci.nombre, ci.cargo, ci.correo, ci.telefono
+                    FROM contactos_institucionales ci
+                    JOIN tipos_contacto tc ON tc.id = ci.tipo_contacto_id
+                    WHERE tc.codigo = 'titulacion'
+                    ORDER BY ci.id  -- en el orden en que se registraron (migración 24)
                     """
                 ).fetchall()
         if guia is None:

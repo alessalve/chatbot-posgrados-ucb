@@ -37,3 +37,9 @@ migraciones/17_requisitos_por_tipo.sql
 migraciones/18_contenido_academico.sql
 migraciones/19_duracion_literal.sql
 migraciones/20_descuentos_sin_calculo.sql
+migraciones/21_limpieza_auditoria_bd.sql
+migraciones/22_catalogos_con_id.sql
+migraciones/23_usuarios_y_alcance.sql
+migraciones/24_configuracion_simplificada.sql
+migraciones/25_personas_y_revision.sql
+migraciones/26_depuracion_y_reportes.sql

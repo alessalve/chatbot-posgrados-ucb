@@ -37,47 +37,73 @@ def test_un_numero_repetido_actualiza_en_lugar_de_duplicar(adaptadores):
     primero = interesados.guardar_contacto("Ana", "+59100000011", "web")
     segundo = interesados.guardar_contacto("Ana Pérez", "+59100000011", "web")
     assert primero == segundo
+    # Migración 25: la revisión la lleva la base y solo cambia si cambian los datos.
+    assert interesados.guardar_contacto("Ana Pérez", "+59100000011", "web") == primero
     with conectar_app() as conexion:
-        assert conexion.execute("SELECT nombres, version FROM interesados WHERE id = %s", (primero,)).fetchone() == ("Ana Pérez", 2)
+        assert conexion.execute("SELECT nombres, revision FROM interesados WHERE id = %s", (primero,)).fetchone() == ("Ana Pérez", 2)
 
 
-def test_el_interes_no_se_duplica_y_se_actualiza_con_lo_ultimo_que_pidio(adaptadores):
+def test_dejar_los_datos_registra_el_consentimiento_de_seguimiento(adaptadores):
+    interesados, _, conectar_app, _ = adaptadores
+    persona = interesados.guardar_contacto("Rosa", "+59100000013", "web")
+    with conectar_app() as conexion:
+        assert conexion.execute(
+            "SELECT finalidad, origen, retirado_en FROM consentimientos_contacto WHERE interesado_id = %s", (persona,)
+        ).fetchall() == [("seguimiento", "chat", None)]
+        conexion.execute("UPDATE consentimientos_contacto SET retirado_en = now() WHERE interesado_id = %s", (persona,))
+    interesados.guardar_contacto("Rosa", "+59100000013", "web")  # vuelve a dejar sus datos
+    with conectar_app() as conexion:
+        assert conexion.execute(
+            "SELECT retirado_en FROM consentimientos_contacto WHERE interesado_id = %s", (persona,)
+        ).fetchone() == (None,)
+
+
+def test_el_interes_actual_y_el_futuro_se_registran_una_vez_cada_uno(adaptadores):
     interesados, _, conectar_app, convocatoria = adaptadores
     persona = interesados.guardar_contacto("Luis", "+59100000012", "whatsapp")
+    with conectar_app() as conexion:
+        programa = conexion.execute("SELECT programa_id FROM convocatorias WHERE id = %s", (convocatoria,)).fetchone()[0]
 
     def intereses():
         with conectar_app() as conexion:
             return conexion.execute(
-                "SELECT momento, convocatoria_id, perfil, version FROM intereses WHERE interesado_id = %s",
+                "SELECT i.convocatoria_id, i.programa_futuro_id, p.codigo, i.revision FROM intereses i "
+                "LEFT JOIN perfiles_postulante p ON p.id = i.perfil_id WHERE i.interesado_id = %s ORDER BY i.id",
                 (persona,),
             ).fetchall()
 
     interesados.registrar_interes(persona, convocatoria, "alumni", "actual")
-    interesados.registrar_interes(persona, convocatoria, None, "actual")  # igual: no cambia ni la versión
-    assert intereses() == [("actual", convocatoria, "alumni", 1)]
-    interesados.registrar_interes(persona, convocatoria, None, "futura")  # «avísenme de la próxima»
-    assert intereses() == [("futura", None, "alumni", 2)]  # el futuro no guarda convocatoria
+    interesados.registrar_interes(persona, convocatoria, None, "actual")  # igual: no cambia ni la revisión
+    assert intereses() == [(convocatoria, None, "alumni", 1)]
+    # Migración 25: «avísenme de la próxima» es otro interés, en el programa (la versión
+    # futura todavía no existe).
+    interesados.registrar_interes(persona, convocatoria, None, "futura")
+    assert intereses() == [(convocatoria, None, "alumni", 1), (None, programa, None, 1)]
+    # Si estaba descartado y vuelve a interesarse, se reactiva la misma fila.
+    with conectar_app() as conexion:
+        conexion.execute("UPDATE intereses SET estado = 'descartado' WHERE convocatoria_id = %s AND interesado_id = %s",
+                         (convocatoria, persona))
+    interesados.registrar_interes(persona, convocatoria, None, "actual")
+    with conectar_app() as conexion:
+        assert conexion.execute("SELECT estado, revision FROM intereses WHERE convocatoria_id = %s AND interesado_id = %s",
+                                (convocatoria, persona)).fetchone() == ("nuevo", 3)
 
 
-def test_la_conversacion_guarda_a_la_persona_y_sus_consultas_se_vinculan(adaptadores):
-    interesados, registro, conectar_app, convocatoria = adaptadores
+def test_la_conversacion_guarda_a_la_persona(adaptadores):
+    interesados, registro, _, _ = adaptadores
     conversacion = registro.abrir("web", "sesion-integracion-11")
     assert (conversacion.canal, conversacion.identificador, conversacion.interesado_id) == ("web", "sesion-integracion-11", None)
 
-    mensaje = registro.guardar_mensaje(conversacion.id, "entrante", "¿qué nivel de Python necesito?")
-    consulta = interesados.crear_consulta(conversacion.id, mensaje, None, convocatoria, "¿qué nivel de Python necesito?",
-                                          {"temas": ["contenido"]}, "fuera_de_limite", "academica")
     persona = interesados.guardar_contacto("Eva", "+59100000013", "web")
-    assert interesados.vincular_consultas(conversacion.id, persona) == 1
-
     conversacion.identificar(persona)
     registro.actualizar(conversacion)
     assert registro.abrir("web", "sesion-integracion-11").interesado_id == persona
+
+
+def test_ya_no_existen_las_consultas_pendientes(adaptadores):
+    _, _, conectar_app, _ = adaptadores
     with conectar_app() as conexion:
-        fila = conexion.execute(
-            "SELECT interesado_id, mensaje_id, estado, contexto FROM consultas_pendientes WHERE id = %s", (consulta,)
-        ).fetchone()
-    assert fila == (persona, mensaje, "abierta", {"temas": ["contenido"]})
+        assert conexion.execute("SELECT to_regclass('consultas_pendientes')").fetchone()[0] is None
 
 
 # --- Vigencia del contexto (24 horas desde el último mensaje) --------------------------
@@ -113,7 +139,7 @@ def test_despues_de_24_horas_se_olvida_el_programa_y_el_perfil(adaptadores):
     registro.actualizar(conversacion)  # lo hace el mismo mensaje: queda guardado
     with conectar_app() as conexion:
         assert conexion.execute(
-            "SELECT convocatoria_id, perfil FROM conversaciones WHERE id = %s", (id_,)
+            "SELECT convocatoria_id, perfil_id FROM conversaciones WHERE id = %s", (id_,)
         ).fetchone() == (None, None)
 
 

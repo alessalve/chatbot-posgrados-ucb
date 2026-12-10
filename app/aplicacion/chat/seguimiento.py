@@ -1,12 +1,13 @@
-"""Derivación de consultas a una persona y registro de interesados desde el chat.
+"""Derivación a una persona y registro de interesados desde el chat.
 
-- Una parte con `derivacion` (por ejemplo, una consulta académica que las descripciones
-  no permiten confirmar, o un pedido de atención humana) crea una consulta pendiente
-  para el coordinador.
+- Una parte con `derivacion` (por ejemplo, un pedido de atención humana) entrega el
+  contacto de quien atiende el programa. Desde la migración 21 no se guarda una
+  «consulta pendiente»: el chat responde o entrega el contacto, y el registro de
+  personas lo cubren interesados, intereses e inscripciones.
 - Si la persona todavía no dejó sus datos, el chatbot los pide diciendo para qué.
   Entregarlos es la aceptación (decisión del 30/11/2026): no hay otra pregunta.
-- Con los datos se registra a la persona, se le asocian sus consultas abiertas y su
-  interés en el programa de la conversación.
+- Con los datos se registra a la persona y su interés en el programa de la
+  conversación.
 """
 
 from typing import Literal
@@ -21,8 +22,8 @@ Intencion = Literal["derivacion", "interes_actual", "interes_futura"]
 
 # Textos de respaldo: la parte derivada normalmente trae su propio texto con el contacto.
 DERIVADA = {
-    "fuera_de_limite": "Esa consulta debe responderla una persona, así que la derivé.",
-    "atencion_humana": "Derivé tu consulta para que te atienda una persona.",
+    "fuera_de_limite": "Esa consulta debe responderla una persona.",
+    "atencion_humana": "Para que te atienda una persona, comunícate con el contacto del programa.",
 }
 # Decisión del 08/12/2026: los datos se registran para el panel (el coordinador o el
 # responsable académico ve los de sus programas y decide si escribe por WhatsApp).
@@ -49,31 +50,11 @@ def pedir_contacto(conversacion: Conversacion, intencion: Intencion) -> Parte:
     return Parte("aclaracion_requerida", PEDIR_DATOS[intencion].format(y_numero=y_numero))
 
 
-def aplicar_derivaciones(
-    registro: RegistroInteresados,
-    conversacion: Conversacion,
-    partes: list[Parte],
-    texto: str,
-    mensaje_id: int | None,
-    temas: list[str],
-) -> list[Parte]:
-    """Si alguna parte corresponde a una persona, registra una consulta pendiente
-    (una por mensaje) y cambia su texto por el aviso de derivación."""
-    derivadas = [p for p in partes if p.derivacion is not None]
-    if not derivadas:
+def aplicar_derivaciones(conversacion: Conversacion, partes: list[Parte]) -> list[Parte]:
+    """Si alguna parte corresponde a una persona, la marca como derivada (con el
+    contacto) y, si aún no se conoce a quien escribe, le pide sus datos."""
+    if not any(p.derivacion is not None for p in partes):
         return partes
-
-    derivacion = derivadas[0].derivacion
-    registro.crear_consulta(
-        conversacion.id,
-        mensaje_id,
-        conversacion.interesado_id,
-        conversacion.convocatoria_id,
-        texto,
-        {"convocatoria_id": conversacion.convocatoria_id, "perfil": conversacion.perfil, "temas": temas},
-        derivacion.motivo,
-        derivacion.area,
-    )
 
     resultado = []
     for parte in partes:
@@ -130,7 +111,6 @@ def responder_datos_contacto(
 
     interesado_id = registro.guardar_contacto(nombre, telefono, conversacion.canal)
     conversacion.identificar(interesado_id)
-    registro.vincular_consultas(conversacion.id, interesado_id)
     if conversacion.convocatoria_id is not None:
         momento = "futura" if intencion == "interes_futura" else "actual"
         registro.registrar_interes(interesado_id, conversacion.convocatoria_id, conversacion.perfil, momento)

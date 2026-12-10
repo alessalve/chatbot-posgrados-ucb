@@ -1,8 +1,10 @@
-"""Derivación de consultas a una persona y registro de interesados desde el chat.
+"""Derivación a una persona y registro de interesados desde el chat.
 
 Desde el 08/12/2026, una consulta que el chat no puede responder no se deriva: se
 dice que está fuera de su alcance y se entrega el contacto. Solo se deriva (y se
-piden los datos) cuando la persona pide hablar con alguien."""
+piden los datos) cuando la persona pide hablar con alguien. Desde la migración 21
+la derivación no guarda una consulta pendiente: entrega el contacto y, si la
+persona deja sus datos, la registra como interesada."""
 
 import pytest
 
@@ -68,7 +70,7 @@ def test_consulta_sin_respaldo_da_el_contacto_sin_derivar():
     assert r.estado == "informacion_insuficiente"
     assert fuera_de_alcance(CONTACTO) in r.respuesta
     assert "celular" not in r.respuesta  # no se piden datos
-    assert s.interesados.consultas == []
+    assert s.interesados.contactos == {}
 
 
 def test_pedir_una_persona_deriva_con_el_contacto_y_pide_los_datos():
@@ -80,18 +82,14 @@ def test_pedir_una_persona_deriva_con_el_contacto_y_pide_los_datos():
     assert "Si me dejas tu nombre y tu número de celular, registro tus datos en la lista de personas interesadas." in r.respuesta
     # No se promete que alguien responderá desde el panel.
     assert "te escribirán" not in r.respuesta.lower()
-    (consulta,) = s.interesados.consultas
-    assert (consulta["motivo"], consulta["area"]) == ("atencion_humana", "general")
-    assert consulta["pregunta"] == "quiero hablar con una persona"
-    assert consulta["mensaje_id"] is not None  # el mensaje entrante de origen
+    assert s.interesados.contactos == {}  # nada se guarda hasta que deje sus datos
 
 
-def test_al_dar_los_datos_se_registra_y_se_vincula_la_consulta():
+def test_al_dar_los_datos_se_registra_como_interesada():
     s = s_con()
     _, r = charlar(s, "quiero hablar con una persona", "Ana Pérez 71234567")
     assert r.respuesta.startswith("¡Gracias, Ana Pérez! Registré tus datos (+591 71234567) en la lista de personas interesadas.")
     assert s.interesados.contactos["+59171234567"]["nombres"] == "Ana Pérez"
-    assert s.interesados.consultas[0]["interesado_id"] == 1
     assert s.interesados.intereses == [(1, 1, None, "actual")]
 
 
@@ -101,7 +99,7 @@ def test_si_ya_dejo_sus_datos_no_se_vuelven_a_pedir():
     assert r.estado == "derivada"
     assert RESPONDERA in r.respuesta
     assert "celular" not in r.respuesta
-    assert s.interesados.consultas[1]["interesado_id"] == 1
+    assert len(s.interesados.contactos) == 1
 
 
 def test_un_tema_ajeno_da_el_contacto_sin_derivar():
@@ -109,7 +107,7 @@ def test_un_tema_ajeno_da_el_contacto_sin_derivar():
     (r,) = charlar(s, "¿hay estacionamiento en la universidad?")
     assert r.estado == "informacion_insuficiente"
     assert fuera_de_alcance(CONTACTO) in r.respuesta
-    assert s.interesados.consultas == []
+    assert s.interesados.contactos == {}
 
 
 def test_declinar_no_guarda_datos():

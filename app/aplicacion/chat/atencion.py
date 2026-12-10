@@ -278,12 +278,13 @@ def responder_contenido(
 def responder_atencion_humana(
     s: ServiciosChat, conversacion: Conversacion, ficha: FichaConvocatoria, texto: str
 ) -> Parte:
-    """Se entrega el contacto de quien atiende el programa. La consulta se registra
-    para el panel (consultas pendientes), sin prometer que se responderá desde ahí."""
+    """Se entrega el contacto de quien atiende el programa. Si la persona deja sus
+    datos, queda en la lista de interesados del panel; no se promete que alguien
+    escribirá."""
     return Parte(
         "derivada",
         f"Puedes comunicarte con {describir_contacto(ficha.contacto)}, que puede atenderte personalmente.",
-        derivacion=Derivacion("atencion_humana", "general"),
+        derivacion=Derivacion("atencion_humana"),
     )
 
 
@@ -342,12 +343,11 @@ def responder_tema(
 
 
 def responder(
-    s: ServiciosChat, conversacion: Conversacion, texto: str, mensaje_id: int | None = None
+    s: ServiciosChat, conversacion: Conversacion, texto: str
 ) -> tuple[list[Parte], list[str], str | None]:
-    """Decide la respuesta. Devuelve las partes, los temas atendidos y el saludo.
-    `mensaje_id` es el mensaje entrante: una consulta derivada lo guarda como origen."""
+    """Decide la respuesta. Devuelve las partes, los temas atendidos y el saludo."""
     partes, temas, saludo = decidir(s, conversacion, texto)
-    partes = aplicar_derivaciones(s.interesados, conversacion, partes, texto, mensaje_id, temas)
+    partes = aplicar_derivaciones(conversacion, partes)
     return partes, temas, saludo
 
 
@@ -529,9 +529,9 @@ def atender_mensaje(
     # lo que guardó el primero (por ejemplo, el programa que eligió).
     with s.turnos.turno(f"{canal}:{identificador}"):
         conversacion = s.registro.abrir(canal, identificador)
-        entrante_id = s.registro.guardar_mensaje(conversacion.id, "entrante", texto)
+        s.registro.guardar_mensaje(conversacion.id, "entrante", texto)
 
-        partes, temas, saludo = responder(s, conversacion, texto, entrante_id)
+        partes, temas, saludo = responder(s, conversacion, texto)
         respuesta = presentar_partes(partes, saludo)
         conversacion.contar_mensaje()
 

@@ -18,9 +18,28 @@ def test_un_solo_plan_por_version_y_siempre_a_credito(bd):
     assert not rechaza(bd, insertar, (convocatoria, "Al crédito", 1000, 200, 4, 200))
 
 
-def test_la_regla_al_contado_es_para_todos_los_perfiles(bd):
-    assert rechaza(bd, "INSERT INTO descuentos (tipo_descuento, perfil, porcentaje, por_pago_al_contado) "
-                       "VALUES ('Contado alumni', 'alumni', 8, true)")
+@pytest.mark.parametrize(
+    ("total", "inicial", "cuotas", "cuota", "rechazado"),
+    [
+        (4300, None, None, None, False),  # migración 24: solo el precio total
+        (4300, 1000, 4, 825, False),
+        (4300, 1000, 4, 800, True),  # el total no cuadra
+        (4300, 1000, None, None, True),  # pago inicial sin cuotas: los tres o ninguno
+        ("NaN", None, None, None, True),  # el dominio «monto» rechaza NaN
+        (0, None, None, None, True),
+    ],
+)
+def test_reglas_del_plan_de_pago(bd, total, inicial, cuotas, cuota, rechazado):
+    convocatoria = bd.execute("SELECT convocatoria_id FROM planes_pago LIMIT 1").fetchone()[0]
+    bd.execute("DELETE FROM planes_pago WHERE convocatoria_id = %s", (convocatoria,))
+    assert rechaza(bd, "INSERT INTO planes_pago (convocatoria_id, monto_total, pago_inicial, cantidad_cuotas, "
+                       "monto_cuota) VALUES (%s, %s, %s, %s, %s)",
+                   (convocatoria, total, inicial, cuotas, cuota)) == rechazado
+
+
+def test_el_pago_al_contado_es_para_todos_los_perfiles(bd):
+    # Migración 24: «para todos» es no tener perfil.
+    assert bd.execute("SELECT perfil_id FROM descuentos WHERE nombre = 'Pago al contado'").fetchone() == (None,)
 
 
 # --- Enlaces -----------------------------------------------------------------------------
@@ -51,34 +70,34 @@ def test_el_formulario_institucional_es_el_unico(bd):
 
 
 def test_requisitos_institucionales_con_dos_indispensables(bd):
-    filas = bd.execute("SELECT documento FROM requisitos_documentos WHERE indispensable ORDER BY id").fetchall()
+    filas = bd.execute("SELECT documento FROM requisitos_inscripcion WHERE indispensable ORDER BY id").fetchall()
     assert [f[0] for f in filas] == ["Diploma Académico o Título en Provisión Nacional", "Documento de identidad"]
 
 
 def test_un_requisito_indispensable_no_tiene_plazo(bd):
-    insertar = "INSERT INTO requisitos_documentos (documento, indispensable, plazo_entrega) VALUES (%s, %s, %s)"
+    insertar = "INSERT INTO requisitos_inscripcion (documento, indispensable, plazo_entrega) VALUES (%s, %s, %s)"
     assert rechaza(bd, insertar, ("Carta", True, "Hasta el primer día de clases"))
     assert not rechaza(bd, insertar, ("Carta", False, "Hasta el primer día de clases"))
 
 
 def test_pasos_de_inscripcion_institucionales(bd):
-    filas = bd.execute("SELECT orden FROM pasos_procedimiento WHERE vigente ORDER BY orden").fetchall()
+    filas = bd.execute("SELECT orden FROM pasos_inscripcion ORDER BY orden").fetchall()
     assert [f[0] for f in filas] == [3, 5, 6]
 
 
 @pytest.mark.parametrize(
     ("tabla", "marcador", "rechazado"),
     [
-        ("pasos_procedimiento", "{coordinador}", False),
-        ("pasos_procedimiento", "{agenda}", True),  # la agenda ya no es un dato de la carrera
-        ("pasos_procedimiento", "{responsable}", True),
+        ("pasos_inscripcion", "{coordinador}", False),
+        ("pasos_inscripcion", "{agenda}", True),  # la agenda ya no es un dato de la carrera
+        ("pasos_inscripcion", "{responsable}", True),
         ("pasos_titulacion_diplomado", "{responsable}", False),
         ("pasos_titulacion_diplomado", "{formulario}", True),
     ],
 )
 def test_marcadores_admitidos(bd, tabla, marcador, rechazado):
-    if tabla == "pasos_procedimiento":
-        consulta, parametros = "INSERT INTO pasos_procedimiento (orden, instruccion) VALUES (9, %s)", ()
+    if tabla == "pasos_inscripcion":
+        consulta, parametros = "INSERT INTO pasos_inscripcion (orden, instruccion) VALUES (9, %s)", ()
     else:
         carrera = bd.execute("SELECT id FROM carreras LIMIT 1").fetchone()[0]
         consulta = "INSERT INTO pasos_titulacion_diplomado (carrera_id, orden, instruccion) VALUES (%s, 9, %s)"
@@ -100,7 +119,9 @@ def test_titulacion_via_diplomado_de_sistemas(bd):
 
 
 def test_telefono_del_coordinador_con_formato_internacional(bd):
-    actualizar = "UPDATE departamentos SET coordinador_telefono = %s"
+    # Migración 23: el teléfono es del usuario, no del departamento.
+    actualizar = ("UPDATE usuarios SET telefono_publico = %s "
+                  "WHERE id = (SELECT coordinador_id FROM departamentos LIMIT 1)")
     assert rechaza(bd, actualizar, ("70000000",))
     assert not rechaza(bd, actualizar, ("+59170000000",))
 

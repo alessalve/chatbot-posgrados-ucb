@@ -8,6 +8,7 @@ import logging
 import threading
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from datetime import timedelta
 
 from fastapi import FastAPI
 
@@ -15,7 +16,7 @@ from app.adaptadores.entrada.http.archivos import crear_router_archivos
 from app.adaptadores.entrada.http.chat import crear_router_chat
 from app.adaptadores.entrada.http.diagnostico import crear_router_diagnostico
 from app.adaptadores.entrada.http.pagina import router as router_pagina
-from app.composicion import construir, precalentar
+from app.composicion import Componentes, construir, precalentar
 from app.configuracion import Configuracion, cargar_configuracion
 
 
@@ -30,6 +31,24 @@ def configurar_registro() -> None:
         registro.propagate = False
 
 
+CADA_CUANTO_DEPURAR = timedelta(days=1)
+
+
+def depurar_periodicamente(componentes: Componentes, detener: threading.Event) -> None:
+    """Depura las conversaciones al arrancar y luego una vez al día (migración 26).
+    Un fallo (por ejemplo, la base caída un momento) se registra y se reintenta al día
+    siguiente: no detiene el chat."""
+    registro = logging.getLogger("app.depuracion")
+    while True:
+        try:
+            componentes.registro.depurar()
+            registro.info("Conversaciones depuradas (textos de más de 30 días).")
+        except Exception:  # noqa: BLE001 — se reintenta en la siguiente vuelta
+            registro.exception("No se pudo depurar las conversaciones.")
+        if detener.wait(CADA_CUANTO_DEPURAR.total_seconds()):
+            return
+
+
 def crear_app(config: Configuracion) -> FastAPI:
     componentes = construir(config)
 
@@ -39,7 +58,10 @@ def crear_app(config: Configuracion) -> FastAPI:
         # inmediato y los modelos terminan de cargarse en segundo plano.
         if config.precalentar:
             threading.Thread(target=precalentar, args=(componentes,), daemon=True).start()
+        detener = threading.Event()
+        threading.Thread(target=depurar_periodicamente, args=(componentes, detener), daemon=True).start()
         yield
+        detener.set()
 
     aplicacion = FastAPI(
         title="Chatbot de Posgrados UCB",

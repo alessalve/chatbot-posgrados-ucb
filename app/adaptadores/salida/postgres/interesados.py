@@ -1,8 +1,6 @@
-"""Interesados, intereses y consultas derivadas: implementa RegistroInteresados."""
+"""Interesados e intereses: implementa RegistroInteresados."""
 
 from typing import Literal
-
-from psycopg.types.json import Jsonb
 
 from app.adaptadores.salida.postgres.conexion import Conectar
 
@@ -12,20 +10,39 @@ class InteresadosPostgres:
         self.conectar = conectar
 
     def guardar_contacto(self, nombres: str, telefono: str, canal: str) -> int:
-        """Registra a la persona o, si su número ya existe, actualiza su nombre."""
+        """Registra a la persona o, si su número ya existe, actualiza su nombre.
+
+        Dejar los datos en el chat es aceptar que la registren para darle seguimiento
+        (decisión del 30/11/2026), así que también se guarda ese consentimiento. Si lo
+        había retirado y vuelve a dejar sus datos, se renueva.
+
+        La revisión y actualizado_en los mantiene la base (migración 25); solo cambian
+        si el nombre es distinto."""
         with self.conectar() as conexion:
-            (interesado_id,) = conexion.execute(
+            fila = conexion.execute(
                 """
                 INSERT INTO interesados (nombres, telefono, canal_origen)
                 VALUES (%s, %s, %s)
                 ON CONFLICT (telefono) DO UPDATE
-                SET nombres = EXCLUDED.nombres,
-                    actualizado_en = now(),
-                    version = interesados.version + 1
+                SET nombres = EXCLUDED.nombres
+                WHERE interesados.nombres IS DISTINCT FROM EXCLUDED.nombres
                 RETURNING id
                 """,
                 (nombres, telefono, canal),
             ).fetchone()
+            if fila is None:  # ya existía con el mismo nombre: no se tocó la fila
+                fila = conexion.execute("SELECT id FROM interesados WHERE telefono = %s", (telefono,)).fetchone()
+            (interesado_id,) = fila
+            conexion.execute(
+                """
+                INSERT INTO consentimientos_contacto (interesado_id, finalidad, origen)
+                VALUES (%s, 'seguimiento', 'chat')
+                ON CONFLICT (interesado_id, finalidad) DO UPDATE
+                SET otorgado_en = now(), retirado_en = NULL, origen = 'chat'
+                WHERE consentimientos_contacto.retirado_en IS NOT NULL
+                """,
+                (interesado_id,),
+            )
             return interesado_id
 
     def registrar_interes(
@@ -35,63 +52,29 @@ class InteresadosPostgres:
         perfil: str | None,
         momento: Literal["actual", "futura"],
     ) -> None:
-        """Interés en el programa de la convocatoria. Si ya hay uno abierto, no se duplica:
-        se actualiza con lo último que pidió la persona (por ejemplo, de la versión actual
-        a «avísenme de la próxima»). Si no cambia nada, no se toca la fila."""
+        """Interés en la versión actual (se guarda la convocatoria) o en una versión
+        futura del mismo programa (se guarda el programa), migración 25. Son dos
+        intereses distintos: cada uno se registra una sola vez. Si se repite, se
+        actualiza el perfil y se reactiva si estaba descartado; si no cambia nada, no
+        se toca la fila."""
+        columna, valor = (
+            ("convocatoria_id", "%s")
+            if momento == "actual"
+            else ("programa_futuro_id", "(SELECT programa_id FROM convocatorias WHERE id = %s)")
+        )
         with self.conectar() as conexion:
             conexion.execute(
-                """
-                INSERT INTO intereses (interesado_id, programa_id, convocatoria_id, perfil, momento)
-                SELECT %s, c.programa_id, CASE WHEN %s = 'actual' THEN c.id END, %s, %s
-                FROM convocatorias c
-                WHERE c.id = %s
-                ON CONFLICT (interesado_id, programa_id) WHERE estado IN ('nuevo', 'contactado')
-                DO UPDATE SET momento = EXCLUDED.momento,
-                              convocatoria_id = EXCLUDED.convocatoria_id,
-                              perfil = coalesce(EXCLUDED.perfil, intereses.perfil),
-                              actualizado_en = now(),
-                              version = intereses.version + 1
-                WHERE (intereses.momento, intereses.convocatoria_id, intereses.perfil)
+                f"""
+                INSERT INTO intereses (interesado_id, {columna}, perfil_id)
+                VALUES (%s, {valor}, (SELECT id FROM perfiles_postulante WHERE codigo = %s))
+                ON CONFLICT ({columna}, interesado_id) WHERE {columna} IS NOT NULL
+                DO UPDATE SET perfil_id = coalesce(EXCLUDED.perfil_id, intereses.perfil_id),
+                              estado = CASE WHEN intereses.estado = 'descartado' THEN 'nuevo'
+                                            ELSE intereses.estado END
+                WHERE (intereses.perfil_id, intereses.estado)
                       IS DISTINCT FROM
-                      (EXCLUDED.momento, EXCLUDED.convocatoria_id, coalesce(EXCLUDED.perfil, intereses.perfil))
+                      (coalesce(EXCLUDED.perfil_id, intereses.perfil_id),
+                       CASE WHEN intereses.estado = 'descartado' THEN 'nuevo' ELSE intereses.estado END)
                 """,
-                (interesado_id, momento, perfil, momento, convocatoria_id),
+                (interesado_id, convocatoria_id, perfil),
             )
-
-    def crear_consulta(
-        self,
-        conversacion_id: int,
-        mensaje_id: int | None,
-        interesado_id: int | None,
-        convocatoria_id: int | None,
-        pregunta: str,
-        contexto: dict,
-        motivo: str,
-        area: str,
-    ) -> int:
-        with self.conectar() as conexion:
-            (consulta_id,) = conexion.execute(
-                """
-                INSERT INTO consultas_pendientes (conversacion_id, mensaje_id, interesado_id,
-                                                  convocatoria_id, pregunta, contexto, motivo, area)
-                VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
-                RETURNING id
-                """,
-                (conversacion_id, mensaje_id, interesado_id, convocatoria_id, pregunta,
-                 Jsonb(contexto), motivo, area),
-            ).fetchone()
-            return consulta_id
-
-    def vincular_consultas(self, conversacion_id: int, interesado_id: int) -> int:
-        """Asocia a la persona las consultas abiertas de la conversación que aún no la tenían."""
-        with self.conectar() as conexion:
-            return conexion.execute(
-                """
-                UPDATE consultas_pendientes
-                SET interesado_id = %s
-                WHERE conversacion_id = %s
-                  AND interesado_id IS NULL
-                  AND estado IN ('abierta', 'en_atencion')
-                """,
-                (interesado_id, conversacion_id),
-            ).rowcount

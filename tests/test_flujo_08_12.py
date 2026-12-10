@@ -38,8 +38,8 @@ GUIA = Adjunto("Procedimiento de titulación", "guia.pdf", "application/pdf", 10
 TITULACION = DatosTitulacion(
     GUIA,
     [
-        ContactoInstitucional("Persona Uno", "Registros Académicos", "uno@ejemplo.edu", "+59140000000", "100"),
-        ContactoInstitucional("Persona Dos", None, "dos@ejemplo.edu", None, None),
+        ContactoInstitucional("Persona Uno", "Registros Académicos", "uno@ejemplo.edu", "+59140000000"),
+        ContactoInstitucional("Persona Dos", None, "dos@ejemplo.edu", None),
     ],
 )
 
@@ -194,11 +194,12 @@ def test_hasta_cuando_me_inscribo_da_el_inicio():
     assert describir_cierre_inscripciones(sin_fecha).texto == "Las inscripciones están abiertas."
 
 
-def test_telefono_institucional_con_interno():
-    assert formatear_telefono_institucional(TITULACION.contactos[0]) == "0000000, int. 100"
+def test_telefono_institucional_sin_interno():
+    # Migración 24: el interno telefónico es de uso administrativo y no se publica.
+    assert formatear_telefono_institucional(TITULACION.contactos[0]) == "0000000"
     assert formatear_telefono_institucional(TITULACION.contactos[1]) is None
-    contacto = ContactoInstitucional("X", None, None, "+59144000000", "622")
-    assert formatear_telefono_institucional(contacto) == "4000000, int. 622"
+    contacto = ContactoInstitucional("X", None, None, "+59144000000")
+    assert formatear_telefono_institucional(contacto) == "4000000"
 
 
 def test_la_titulacion_envia_la_guia_como_archivo_y_los_contactos():
@@ -210,7 +211,7 @@ def test_la_titulacion_envia_la_guia_como_archivo_y_los_contactos():
     )
     assert "http" not in texto  # la guía va como archivo, no como enlace en el texto
     assert "Para consultas sobre el trámite de titulación:\n" in texto
-    assert "• Persona Uno, Registros Académicos: correo uno@ejemplo.edu · tel. 0000000, int. 100" in texto
+    assert "• Persona Uno, Registros Académicos: correo uno@ejemplo.edu · tel. 0000000" in texto
     assert "• Persona Dos: dos@ejemplo.edu" in texto
 
 

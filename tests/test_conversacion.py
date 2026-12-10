@@ -60,9 +60,10 @@ PERFILES = [
 
 REGULAR = PlanDetalle("Regular", Decimal("4300.00"), Decimal("1000.00"), 4, Decimal("825.00"), "BOB", True)
 # El pago al contado es un descuento que se informa tal cual (migración 20).
-CONTADO = Descuento("Pago al contado", None, None, Decimal("8.00"), False, None,
-                    "El pago debe ser realizado antes del primer día de clases.", por_pago_al_contado=True)
-CUENTA = CuentaBancaria("Banco Ejemplo", "Corriente", "0000000", "Universidad de prueba", "123", True, True)
+# Sin perfil: vale para todos (migración 24).
+CONTADO = Descuento("Pago al contado", None, None, Decimal("8.00"),
+                    "El pago debe ser realizado antes del primer día de clases.")
+CUENTA = CuentaBancaria("Banco Ejemplo", "Corriente", "0000000", "Universidad de prueba", "123")
 
 
 CONTACTO = Contacto("Yanina Galaburda", "responsable de la carrera de Ingeniería de Sistemas")
@@ -199,7 +200,6 @@ class Interesados:
     def __init__(self):
         self.contactos: dict[str, dict] = {}
         self.intereses: list[tuple] = []
-        self.consultas: list[dict] = []
 
     def guardar_contacto(self, nombres, telefono, canal):
         contacto = self.contactos.setdefault(telefono, {"id": len(self.contactos) + 1})
@@ -208,20 +208,6 @@ class Interesados:
 
     def registrar_interes(self, interesado_id, convocatoria_id, perfil, momento):
         self.intereses.append((interesado_id, convocatoria_id, perfil, momento))
-
-    def crear_consulta(self, conversacion_id, mensaje_id, interesado_id, convocatoria_id,
-                       pregunta, contexto, motivo, area):
-        self.consultas.append(dict(conversacion_id=conversacion_id, mensaje_id=mensaje_id,
-                                   interesado_id=interesado_id, pregunta=pregunta, motivo=motivo, area=area))
-        return len(self.consultas)
-
-    def vincular_consultas(self, conversacion_id, interesado_id):
-        vinculadas = 0
-        for consulta in self.consultas:
-            if consulta["conversacion_id"] == conversacion_id and consulta["interesado_id"] is None:
-                consulta["interesado_id"] = interesado_id
-                vinculadas += 1
-        return vinculadas
 
 
 def servicios(vigentes=(CIBER,), similitud=0.1, generador=None, registro=None, interesados=None):

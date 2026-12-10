@@ -54,7 +54,11 @@ def resolver_consulta(
             "Los planes de pago de esta versión están por confirmar.",
         )
 
-    if datos.plan is None or datos.pago_inicial is None:
+    if datos.plan is not None and datos.pago_inicial is None:
+        # El plan publica solo el precio total (migración 24).
+        return Parte("respondida", f"El plan {datos.plan} no tiene pago inicial: se publica solo el precio total.")
+
+    if datos.plan is None:
         return Parte(
             "plan_no_encontrado",
             "No encontré un plan de pago con ese nombre. Los planes disponibles son: "

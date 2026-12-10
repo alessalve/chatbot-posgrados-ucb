@@ -24,9 +24,10 @@ class AcademicoPostgres:
             with conexion.cursor(row_factory=class_row(DatosModulo)) as cursor:
                 cursor.execute(
                     """
-                    SELECT orden, nombre, tipo, descripcion
-                    FROM contenidos_academicos
-                    WHERE convocatoria_id = %s AND orden = %s
+                    SELECT c.orden, c.nombre, t.codigo AS tipo, c.descripcion
+                    FROM contenidos_academicos c
+                    JOIN tipos_contenido_academico t ON t.id = c.tipo_contenido_id
+                    WHERE c.convocatoria_id = %s AND c.orden = %s
                     """,
                     (convocatoria_id, orden),
                 )
@@ -37,11 +38,12 @@ class AcademicoPostgres:
             with conexion.cursor(row_factory=class_row(DatosModulo)) as cursor:
                 cursor.execute(
                     """
-                    SELECT orden, nombre, tipo, descripcion
-                    FROM contenidos_academicos
-                    WHERE convocatoria_id = %s
-                      AND descripcion IS NOT NULL  -- es opcional (migración 16)
-                    ORDER BY orden
+                    SELECT c.orden, c.nombre, t.codigo AS tipo, c.descripcion
+                    FROM contenidos_academicos c
+                    JOIN tipos_contenido_academico t ON t.id = c.tipo_contenido_id
+                    WHERE c.convocatoria_id = %s
+                      AND c.descripcion IS NOT NULL  -- es opcional (migración 16)
+                    ORDER BY c.orden
                     """,
                     (convocatoria_id,),
                 )

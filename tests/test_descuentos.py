@@ -9,19 +9,21 @@ import pytest
 
 from app.aplicacion.chat.interpretacion import detectar_perfil, detectar_temas
 from app.aplicacion.consultas.contacto import fuera_de_alcance
-from app.aplicacion.consultas.ficha import SE_SUMA_AL_CONTADO, describir_descuentos
+from app.aplicacion.consultas.ficha import describir_descuentos
 from app.aplicacion.formato import formatear_porcentaje
 from app.aplicacion.modelos import Descuento
 from tests.test_conversacion import CIBER, Catalogo, charlar, ficha, servicios
 from tests.test_conversacion import CONTADO as DESCUENTO_CONTADO
 
-ALUMNI = Descuento("Descuento alumni", "alumni", "Alumni UCB", Decimal("10.00"), False, None, None)
-GRUPO = Descuento("Descuento corporativo", "corporativo", "Grupo corporativo", Decimal("12.50"), True, 3,
-                  "Las personas deben inscribirse juntas.")
+# Desde la migración 24 el descuento es nombre, porcentaje y una descripción literal.
+SE_SUMA_AL_CONTADO = "Se puede sumar al descuento del pago al contado."
+ALUMNI = Descuento("Descuento alumni", "alumni", "Alumni UCB", Decimal("10.00"))
+GRUPO = Descuento("Descuento corporativo", "corporativo", "Grupo corporativo", Decimal("12.50"),
+                  "Para grupos de al menos 3 personas. Las personas deben inscribirse juntas.")
 
 
 PERSONAL = Descuento("Descuento docente/administrativo UCB", "personal_ucb", "Docente o administrativo UCB",
-                     Decimal("20.00"), False, None, None, acumulable_con_contado=True)
+                     Decimal("20.00"), SE_SUMA_AL_CONTADO)
 # El pago al contado es un descuento más, que se informa tal como está en la base
 # (migración 20): sin calcular el monto.
 CONTADO = ("• Pago al contado: 8 % de descuento, para todos los perfiles. "
@@ -104,7 +106,7 @@ def test_perfiles_de_la_tabla_de_descuentos():
 def test_sin_perfil_muestra_todos_con_su_perfil_y_condiciones():
     texto = describir_descuentos(con_descuentos(ALUMNI, GRUPO), None).texto
     assert "• Descuento alumni (perfil «Alumni UCB»): 10 % de descuento." in texto
-    assert ("• Descuento corporativo (perfil «Grupo corporativo»): 12,5 % de descuento, para grupos de al menos "
+    assert ("• Descuento corporativo (perfil «Grupo corporativo»): 12,5 % de descuento. Para grupos de al menos "
             "3 personas. Las personas deben inscribirse juntas.") in texto
     assert "Bs" not in texto and "confirma" not in texto  # sin montos ni avisos
 

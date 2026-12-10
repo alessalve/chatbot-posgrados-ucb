@@ -3,7 +3,7 @@
 from app.adaptadores.salida.postgres.conexion import Conectar
 
 # Solo estos tipos se entregan por la ruta pública; los QR de pago y las plantillas no.
-TIPOS_PUBLICOS = ("guia_titulacion", "brochure", "imagen")
+TIPOS_PUBLICOS = ("guia_titulacion", "brochure", "afiche", "documento_informativo")  # migración 24
 
 
 class ArchivosPostgres:

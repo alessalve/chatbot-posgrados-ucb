@@ -29,7 +29,7 @@ FUERA_DE_ALCANCE = (
 # la consulta queda fuera del límite del chatbot y corresponde al responsable académico.
 # En el chat se deriva (ver aplicacion/chat/seguimiento.py); este texto es para el
 # endpoint de diagnóstico, que no deriva.
-DERIVAR_ACADEMICA = Derivacion("fuera_de_limite", "academica")
+DERIVAR_ACADEMICA = Derivacion("fuera_de_limite")
 SIN_EVIDENCIA = (
     "Las descripciones de los módulos no detallan eso, así que no puedo "
     "confirmarlo. Puedo contarte de qué trata cada módulo o ayudarte con la fecha "

@@ -4,8 +4,6 @@ Cada función recibe la ficha completa de la convocatoria y devuelve una Parte.
 Son funciones puras: se prueban sin base de datos.
 """
 
-from decimal import Decimal
-
 from app.aplicacion.consultas.contacto import sin_informacion
 from app.aplicacion.formato import (
     formatear_fecha,
@@ -108,8 +106,10 @@ def describir_horario(ficha: FichaConvocatoria) -> Parte:
 
 def describir_plan(plan: PlanDetalle) -> str:
     total = formatear_importe(plan.monto_total, plan.moneda)
+    if plan.pago_inicial is None or plan.cantidad_cuotas is None or plan.monto_cuota is None:
+        return f"{plan.nombre}: {total} en total."  # el programa publica solo el precio total
     inicial = formatear_importe(plan.pago_inicial, plan.moneda)
-    cuota = formatear_importe(plan.monto_cuota or Decimal(0), plan.moneda)
+    cuota = formatear_importe(plan.monto_cuota, plan.moneda)
     return (
         f"{plan.nombre}: {total} en total, con un pago inicial de {inicial} "
         f"y {plan.cantidad_cuotas} cuotas de {cuota}."
@@ -120,7 +120,7 @@ def lineas_inversion(ficha: FichaConvocatoria) -> list[str]:
     """Los planes como se publican y, si lo hay, el descuento por pago al contado con su
     porcentaje: el monto con el descuento no se calcula (decisión del 09/12/2026)."""
     return [f"• {describir_plan(p)}" for p in ficha.planes] + [
-        describir_descuento_contado(d) for d in ficha.descuentos if d.por_pago_al_contado
+        describir_descuento_contado(d) for d in ficha.descuentos if d.para_todos
     ]
 
 
@@ -136,16 +136,9 @@ def describir_inversion(ficha: FichaConvocatoria) -> Parte:
 
 
 def describir_cuenta(cuenta: CuentaBancaria) -> str:
-    formas = [
-        forma
-        for forma, permitida in (
-            ("depósito", cuenta.permite_deposito),
-            ("transferencia", cuenta.permite_transferencia),
-        )
-        if permitida
-    ]
+    # Toda cuenta institucional admite depósito y transferencia (migración 24).
     texto = (
-        f"{' o '.join(formas).capitalize()} a la cuenta {cuenta.tipo_cuenta.lower()} "
+        f"Depósito o transferencia a la cuenta {cuenta.tipo_cuenta.lower()} "
         f"N.º {cuenta.numero_cuenta} del {cuenta.banco}, a nombre de {cuenta.titular}"
     )
     if cuenta.nit:
@@ -341,20 +334,15 @@ def describir_cierre_inscripciones(ficha: FichaConvocatoria) -> Parte:
 
 
 # Decisión del 30/11/2026: se informa el porcentaje; el monto final no se calcula.
-# Desde el 08/12/2026 tampoco se agrega un aviso sobre quién confirma el monto.
-SE_SUMA_AL_CONTADO = "Se puede sumar al descuento del pago al contado."
+# Desde el 08/12/2026 tampoco se agrega un aviso sobre quién confirma el monto. Desde la
+# migración 24, si se suma al pago al contado lo dice la descripción del descuento.
 
 
 def describir_descuento(descuento: Descuento, con_perfil: bool) -> str:
     quien = f" (perfil «{descuento.perfil_nombre or 'Todos los perfiles'}»)" if con_perfil else ""
-    texto = f"{descuento.tipo}{quien}: {formatear_porcentaje(descuento.porcentaje)} de descuento"
-    if descuento.es_grupal:
-        texto += f", para grupos de al menos {descuento.minimo_personas} personas"
-    texto += "."
-    if descuento.condiciones:
-        texto += f" {descuento.condiciones.strip()}"
-    if descuento.acumulable_con_contado:
-        texto += f" {SE_SUMA_AL_CONTADO}"
+    texto = f"{descuento.nombre}{quien}: {formatear_porcentaje(descuento.porcentaje)} de descuento."
+    if descuento.descripcion:
+        texto += f" {descuento.descripcion.strip()}"
     return f"• {texto}"
 
 
@@ -362,9 +350,9 @@ def describir_descuento_contado(descuento: Descuento) -> str:
     """«• Pago al contado: 8 % de descuento, para todos los perfiles. …» Tal como está en
     la base: el monto con el descuento no se calcula (decisión del 09/12/2026)."""
     porcentaje = formatear_porcentaje(descuento.porcentaje)
-    texto = f"• {descuento.tipo}: {porcentaje} de descuento, para todos los perfiles."
-    if descuento.condiciones:
-        texto += f" {descuento.condiciones.strip()}"
+    texto = f"• {descuento.nombre}: {porcentaje} de descuento, para todos los perfiles."
+    if descuento.descripcion:
+        texto += f" {descuento.descripcion.strip()}"
     return texto
 
 
@@ -374,7 +362,7 @@ def describir_descuentos(
     """Descuentos del perfil por el que se pregunta, si se conoce; si no, todos los
     vigentes. El del pago al contado vale para todos y va primero; con solo_contado
     («¿hay descuento por pronto pago?»), va solo."""
-    contado = [describir_descuento_contado(d) for d in ficha.descuentos if d.por_pago_al_contado]
+    contado = [describir_descuento_contado(d) for d in ficha.descuentos if d.para_todos]
     if solo_contado:
         if not contado:
             return sin_informacion(ficha.contacto)
@@ -382,7 +370,7 @@ def describir_descuentos(
     if not ficha.descuentos:
         return sin_informacion(ficha.contacto)
 
-    por_perfil = [d for d in ficha.descuentos if not d.por_pago_al_contado]
+    por_perfil = [d for d in ficha.descuentos if not d.para_todos]
     propios = [d for d in por_perfil if d.perfil == perfil]
     if propios:
         lineas = [describir_descuento(d, con_perfil=False) for d in propios]

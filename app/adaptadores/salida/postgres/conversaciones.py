@@ -28,7 +28,9 @@ class RegistroConversacionesPostgres:
             with conexion.cursor(row_factory=dict_row) as cursor:
                 fila = cursor.execute(
                     """
-                    SELECT id, convocatoria_id, perfil, pendiente,
+                    SELECT id, convocatoria_id,
+                           (SELECT codigo FROM perfiles_postulante WHERE id = perfil_id) AS perfil,
+                           pendiente,
                            temas_pendientes, texto_pendiente, canal,
                            identificador_externo AS identificador, interesado_id,
                            mensajes_en_contexto,
@@ -50,7 +52,9 @@ class RegistroConversacionesPostgres:
             conexion.execute(
                 """
                 UPDATE conversaciones
-                SET convocatoria_id = %s, perfil = %s, pendiente = %s,
+                SET convocatoria_id = %s,
+                    perfil_id = (SELECT id FROM perfiles_postulante WHERE codigo = %s),
+                    pendiente = %s,
                     temas_pendientes = %s, texto_pendiente = %s,
                     interesado_id = %s, mensajes_en_contexto = %s,
                     ultimo_mensaje_en = now()
@@ -118,6 +122,7 @@ class RegistroConversacionesPostgres:
                 WHERE m.id = %s
                   AND m.conversacion_id = c.id
                   AND m.direccion = 'saliente'
+                  AND m.texto IS NOT NULL  -- un mensaje depurado ya no se valora
                   AND c.canal = %s
                   AND c.identificador_externo = %s
                 RETURNING m.id
@@ -125,3 +130,9 @@ class RegistroConversacionesPostgres:
                 (valoracion, comentario, mensaje_id, canal, identificador),
             ).fetchone()
             return fila is not None
+
+    def depurar(self) -> None:
+        """Aplica la política de retención (migración 26): a los 30 días se borra el
+        texto de los mensajes y lo que identifica a la persona; quedan las métricas."""
+        with self.conectar() as conexion:
+            conexion.execute("CALL depurar_conversaciones()")

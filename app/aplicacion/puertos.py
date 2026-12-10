@@ -95,7 +95,7 @@ class RegistroConversaciones(Protocol):
 
 
 class RegistroInteresados(Protocol):
-    """Personas que dejaron sus datos, su interés y las consultas derivadas a una persona."""
+    """Personas que dejaron sus datos y su interés en un programa."""
 
     def guardar_contacto(self, nombres: str, telefono: str, canal: str) -> int: ...
 
@@ -106,20 +106,6 @@ class RegistroInteresados(Protocol):
         perfil: str | None,
         momento: Literal["actual", "futura"],
     ) -> None: ...
-
-    def crear_consulta(
-        self,
-        conversacion_id: int,
-        mensaje_id: int | None,
-        interesado_id: int | None,
-        convocatoria_id: int | None,
-        pregunta: str,
-        contexto: dict,
-        motivo: str,
-        area: str,
-    ) -> int: ...
-
-    def vincular_consultas(self, conversacion_id: int, interesado_id: int) -> int: ...
 
 
 # --- Modelos de lenguaje (Ollama) ------------------------------------------------------

@@ -1,4 +1,6 @@
-"""Restricciones de la migración 06: publicación, interesados y consultas derivadas.
+"""Restricciones de la migración 06: publicación e interesados.
+
+La tabla consultas_pendientes, también de la 06, se eliminó en la migración 21.
 
 Cada prueba intenta un caso que el modelo debe rechazar (o aceptar) y la base de
 datos lo decide; nada depende del código de la aplicación.
@@ -30,7 +32,7 @@ def nuevo_interesado(bd, telefono=TELEFONO):
 
 
 def test_un_programa_exige_departamento(bd):
-    assert rechaza(bd, "INSERT INTO programas (nombre, tipo) VALUES ('Sin departamento', 'diplomado')")
+    assert rechaza(bd, "INSERT INTO programas (nombre, tipo_programa_id) VALUES ('Sin departamento', 1)")
 
 
 def test_la_convocatoria_admite_borrador(bd, ids):
@@ -38,8 +40,12 @@ def test_la_convocatoria_admite_borrador(bd, ids):
     assert rechaza(bd, "UPDATE convocatorias SET estado_oferta = 'publicada' WHERE id = %s", (ids["convocatoria"],))
 
 
-def test_una_convocatoria_no_se_copia_de_si_misma(bd, ids):
-    assert rechaza(bd, "UPDATE convocatorias SET copiada_de_id = id WHERE id = %s", (ids["convocatoria"],))
+def test_una_convocatoria_nueva_empieza_en_borrador(bd, ids):
+    # Migración 25: recién creada e incompleta, no debe verse en el chat.
+    nueva = bd.execute(
+        "INSERT INTO convocatorias (programa_id, numero_version, sede) VALUES (%s, 99, 'Cochabamba') "
+        "RETURNING estado_oferta", (ids["programa"],)).fetchone()[0]
+    assert nueva == "borrador"
 
 
 def test_moneda_en_formato_iso(bd):
@@ -56,12 +62,11 @@ def test_telefono_en_formato_internacional(bd, telefono):
     )
 
 
-def test_registrar_datos_entregados_guarda_cuando_y_canal(bd):
+def test_registrar_datos_guarda_cuando_y_canal(bd):
+    # Migración 25: creado_en es también cuándo entregó sus datos.
     id_ = nuevo_interesado(bd)
-    canal, entregados = bd.execute(
-        "SELECT canal_origen, datos_entregados_en FROM interesados WHERE id = %s", (id_,)
-    ).fetchone()
-    assert canal == "web" and entregados is not None
+    canal, creado = bd.execute("SELECT canal_origen, creado_en FROM interesados WHERE id = %s", (id_,)).fetchone()
+    assert canal == "web" and creado is not None
 
 
 def test_telefono_unico(bd):
@@ -69,45 +74,33 @@ def test_telefono_unico(bd):
     assert rechaza(bd, "INSERT INTO interesados (nombres, telefono, canal_origen) VALUES ('Otra', %s, 'web')", (TELEFONO,))
 
 
-def test_interes_actual_exige_convocatoria(bd, ids):
+INTERES = "INSERT INTO intereses (interesado_id, convocatoria_id, programa_futuro_id, estado) VALUES (%s, %s, %s, %s)"
+
+
+def test_el_interes_es_actual_o_futuro_nunca_ambos(bd, ids):
     persona = nuevo_interesado(bd)
-    assert rechaza(
-        bd, "INSERT INTO intereses (interesado_id, programa_id, momento) VALUES (%s, %s, 'actual')",
-        (persona, ids["programa"]),
-    )
-    assert not rechaza(
-        bd, "INSERT INTO intereses (interesado_id, programa_id, momento) VALUES (%s, %s, 'futura')",
-        (persona, ids["programa"]),
-    )
+    assert rechaza(bd, INTERES, (persona, None, None, "nuevo"))
+    assert rechaza(bd, INTERES, (persona, ids["convocatoria"], ids["programa"], "nuevo"))
+    assert not rechaza(bd, INTERES, (persona, ids["convocatoria"], None, "nuevo"))  # versión actual
+    assert not rechaza(bd, INTERES, (persona, None, ids["programa"], "nuevo"))  # versión futura
 
 
-def test_interes_con_convocatoria_de_otro_programa_se_rechaza(bd, ids):
+def test_un_interes_por_persona_y_convocatoria_y_uno_por_programa_futuro(bd, ids):
     persona = nuevo_interesado(bd)
-    otro = bd.execute(
-        "INSERT INTO programas (nombre, tipo, departamento_id) "
-        "SELECT 'Programa de prueba', 'diplomado', departamento_id FROM programas WHERE id = %s RETURNING id",
-        (ids["programa"],),
-    ).fetchone()[0]
-    assert rechaza(
-        bd,
-        "INSERT INTO intereses (interesado_id, programa_id, convocatoria_id, momento) VALUES (%s, %s, %s, 'actual')",
-        (persona, otro, ids["convocatoria"]),
-    )
+    bd.execute(INTERES, (persona, ids["convocatoria"], None, "nuevo"))
+    assert rechaza(bd, INTERES, (persona, ids["convocatoria"], None, "descartado"))
+    bd.execute(INTERES, (persona, None, ids["programa"], "nuevo"))
+    assert rechaza(bd, INTERES, (persona, None, ids["programa"], "contactado"))
 
 
-def test_un_solo_interes_abierto_por_programa(bd, ids):
-    persona = nuevo_interesado(bd)
-    insertar = "INSERT INTO intereses (interesado_id, programa_id, momento, estado) VALUES (%s, %s, 'futura', %s)"
-    bd.execute(insertar, (persona, ids["programa"], "nuevo"))
-    assert rechaza(bd, insertar, (persona, ids["programa"], "contactado"))
-    # Un interés cerrado no impide registrar uno nuevo más adelante.
-    assert not rechaza(bd, insertar, (persona, ids["programa"], "descartado"))
+def test_el_estado_inscrito_ya_no_existe(bd, ids):
+    # Que alguien se inscribió lo dice la tabla de inscripciones.
+    assert rechaza(bd, INTERES, (nuevo_interesado(bd), ids["convocatoria"], None, "inscrito"))
 
 
 def test_borrar_a_una_persona_borra_sus_intereses_y_desvincula_conversaciones(bd, ids):
     persona = nuevo_interesado(bd)
-    bd.execute("INSERT INTO intereses (interesado_id, programa_id, momento) VALUES (%s, %s, 'futura')",
-               (persona, ids["programa"]))
+    bd.execute(INTERES, (persona, None, ids["programa"], "nuevo"))
     conversacion = bd.execute(
         "INSERT INTO conversaciones (canal, identificador_externo, interesado_id) VALUES ('web', 'sesion-prueba-06', %s) RETURNING id",
         (persona,),
@@ -149,32 +142,4 @@ def test_el_texto_de_un_mensaje_solo_falta_si_se_depuro(bd):
 # --- Consultas derivadas ---------------------------------------------------------------
 
 
-def nueva_conversacion(bd):
-    return bd.execute(
-        "INSERT INTO conversaciones (canal, identificador_externo) VALUES ('web', 'sesion-prueba-09') RETURNING id"
-    ).fetchone()[0]
-
-
-@pytest.mark.parametrize("motivo", ["sin_evidencia", "academica", "otro"])
-def test_motivos_de_derivacion(bd, motivo):
-    assert rechaza(
-        bd, "INSERT INTO consultas_pendientes (conversacion_id, pregunta, motivo, area) VALUES (%s, '¿?', %s, 'general')",
-        (nueva_conversacion(bd), motivo),
-    )
-
-
-def test_cierre_coherente_de_una_consulta(bd):
-    conversacion = nueva_conversacion(bd)
-    insertar = ("INSERT INTO consultas_pendientes (conversacion_id, pregunta, motivo, area, estado, resuelta_en) "
-                "VALUES (%s, '¿Qué nivel de Python necesito?', 'fuera_de_limite', 'academica', %s, %s)")
-    assert rechaza(bd, insertar, (conversacion, "resuelta", None))  # resuelta sin fecha
-    assert rechaza(bd, "INSERT INTO consultas_pendientes (conversacion_id, pregunta, motivo, area, estado, resuelta_en) "
-                       "VALUES (%s, 'x', 'atencion_humana', 'general', 'abierta', now())", (conversacion,))
-    assert not rechaza(bd, insertar.replace("%s, %s)", "%s, now())"), (conversacion, "resuelta"))
-
-
-def test_solo_se_depura_una_consulta_cerrada(bd):
-    assert rechaza(
-        bd, "INSERT INTO consultas_pendientes (conversacion_id, motivo, area, depurada_en) "
-            "VALUES (%s, 'atencion_humana', 'general', now())", (nueva_conversacion(bd),),
-    )
+# Las pruebas de consultas_pendientes se quitaron con la tabla (migración 21).

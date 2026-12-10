@@ -47,10 +47,12 @@ def consultar_paso(datos: DatosInscripcion) -> str:
 
 
 def describir_pagos_iniciales(planes: list[PlanResumen]) -> str | None:
-    if not planes:
+    # Un plan que publica solo el precio total no tiene pago inicial (migración 24).
+    con_inicial = [p for p in planes if p.pago_inicial is not None]
+    if not con_inicial:
         return None
     return unir_opciones(
-        [f"{formatear_importe(p.pago_inicial, p.moneda)} con el plan {p.nombre}" for p in planes],
+        [f"{formatear_importe(p.pago_inicial, p.moneda)} con el plan {p.nombre}" for p in con_inicial],
         conjuncion="o",
     )
 
@@ -128,13 +130,14 @@ def resolver_inscripcion(
 
 
 def formatear_telefono_institucional(contacto: ContactoInstitucional) -> str | None:
-    """+59144000000 e interno 622 → «4000000, int. 622» (como lo publica la UCB)."""
+    """+59144000000 → «4000000» (un fijo, como lo publica la UCB). El interno telefónico
+    no se publica: es de uso administrativo (migración 24)."""
     if not contacto.telefono:
         return None
     # Un fijo boliviano es +591, el código de área (un dígito) y siete dígitos.
     numero = contacto.telefono[5:] if contacto.telefono.startswith("+591") and len(contacto.telefono) == 12 \
         else contacto.telefono
-    return f"{numero}, int. {contacto.interno}" if contacto.interno else numero
+    return numero
 
 
 def describir_contacto_institucional(contacto: ContactoInstitucional) -> str:

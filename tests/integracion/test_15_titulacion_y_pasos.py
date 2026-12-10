@@ -27,8 +27,8 @@ CIBERSEGURIDAD = "Diplomado en Ciberseguridad de Desarrollo y Operaciones"
 SIG = "Diplomado en Sistemas Integrados de Gestión de Calidad, Seguridad y Medio Ambiente"
 
 INSERTAR_CONTACTO = (
-    "INSERT INTO contactos_institucionales (tema, nombre, correo, telefono, interno, orden) "
-    "VALUES ('titulacion', 'Persona de prueba', %s, %s, %s, %s)"
+    "INSERT INTO contactos_institucionales (tipo_contacto_id, nombre, correo, telefono) "
+    "VALUES ((SELECT id FROM tipos_contacto WHERE codigo = 'titulacion'), 'Persona de prueba', %s, %s)"
 )
 
 
@@ -36,25 +36,26 @@ INSERTAR_CONTACTO = (
 
 
 @pytest.mark.parametrize(
-    ("correo", "telefono", "interno", "rechazado"),
+    ("correo", "telefono", "rechazado"),
     [
-        ("persona@ejemplo.edu", "+59140000000", "100", False),
-        ("persona@ejemplo.edu", None, None, False),
-        (None, "+59140000000", None, False),
-        (None, None, None, True),  # sin ningún medio de contacto
-        ("sin-arroba", None, None, True),
-        (None, "40000000", None, True),  # sin formato internacional
-        ("persona@ejemplo.edu", None, "100", True),  # interno sin teléfono
-        (None, "+59140000000", "int. 1", True),
+        ("persona@ejemplo.edu", "+59140000000", False),
+        ("persona@ejemplo.edu", None, False),
+        (None, "+59140000000", False),
+        (None, None, True),  # sin ningún medio de contacto
+        ("sin-arroba", None, True),
+        (None, "40000000", True),  # sin formato internacional
     ],
 )
-def test_contactos_de_titulacion(bd, correo, telefono, interno, rechazado):
-    assert rechaza(bd, INSERTAR_CONTACTO, (correo, telefono, interno, 1)) == rechazado
+def test_contactos_de_titulacion(bd, correo, telefono, rechazado):
+    assert rechaza(bd, INSERTAR_CONTACTO, (correo, telefono)) == rechazado
 
 
-def test_un_orden_por_contacto_vigente(bd):
-    bd.execute(INSERTAR_CONTACTO, ("uno@ejemplo.edu", None, None, 1))
-    assert rechaza(bd, INSERTAR_CONTACTO, ("dos@ejemplo.edu", None, None, 1))
+def test_el_contacto_ya_no_guarda_interno_ni_orden(bd):
+    # Migración 24: el interno es de uso administrativo (decisión 4); se listan en el
+    # orden en que se registraron.
+    columnas = {f[0] for f in bd.execute(
+        "SELECT column_name FROM information_schema.columns WHERE table_name = 'contactos_institucionales'")}
+    assert columnas == {"id", "tipo_contacto_id", "nombre", "cargo", "correo", "telefono"}
 
 
 def test_la_aplicacion_solo_lee_los_contactos(bd):
@@ -87,10 +88,11 @@ def test_la_guia_de_titulacion_es_institucional_y_unica(bd):
 
 
 def test_pasos_por_tipo_un_orden_por_tipo(bd):
-    insertar = "INSERT INTO pasos_procedimiento (tipo_programa, orden, instruccion) VALUES (%s, 1, 'Paso.')"
-    assert not rechaza(bd, insertar, ("maestria",))
-    assert rechaza(bd, insertar, ("maestria",))
-    assert rechaza(bd, insertar, ("inexistente",))
+    insertar = "INSERT INTO pasos_inscripcion (tipo_programa_id, orden, instruccion) VALUES (%s, 1, 'Paso.')"
+    maestria = bd.execute("SELECT id FROM tipos_programa WHERE codigo = 'maestria'").fetchone()[0]
+    assert not rechaza(bd, insertar, (maestria,))
+    assert rechaza(bd, insertar, (maestria,))
+    assert rechaza(bd, insertar, (999,))  # tipo inexistente
 
 
 def test_el_contador_de_mensajes_no_es_negativo(bd):
@@ -107,8 +109,9 @@ def test_el_contador_de_mensajes_no_es_negativo(bd):
 
 def test_robotica_es_de_ingenieria_mecatronica(bd):
     fila = bd.execute(
-        "SELECT ca.nombre, ca.responsable_academico_nombre FROM programas p "
-        "JOIN carreras ca ON ca.id = p.carrera_id WHERE p.nombre = %s",
+        "SELECT ca.nombre, u.nombre FROM programas p "
+        "JOIN carreras ca ON ca.id = p.carrera_id "
+        "JOIN usuarios u ON u.id = ca.responsable_academico_id WHERE p.nombre = %s",
         (ROBOTICA,),
     ).fetchone()
     assert fila == ("Ingeniería Mecatrónica", "Gabriela Muñoz Pacheco")
@@ -140,12 +143,14 @@ def base_15(crear_base):
             "SELECT p.nombre, c.id FROM convocatorias c JOIN programas p ON p.id = c.programa_id"
         ).fetchall())
         # SIG pasa a especialidad para probar los pasos por tipo de programa.
-        conexion.execute("UPDATE programas SET tipo = 'especialidad' WHERE nombre = %s", (SIG,))
+        conexion.execute("UPDATE programas SET tipo_programa_id = (SELECT id FROM tipos_programa "
+                         "WHERE codigo = 'especialidad') WHERE nombre = %s", (SIG,))
         conexion.execute(
-            "INSERT INTO pasos_procedimiento (tipo_programa, orden, instruccion) "
-            "VALUES ('especialidad', 1, 'Paso propio de las especialidades.')"
+            "INSERT INTO pasos_inscripcion (tipo_programa_id, orden, instruccion) "
+            "VALUES ((SELECT id FROM tipos_programa WHERE codigo = 'especialidad'), 1, "
+            "'Paso propio de las especialidades.')"
         )
-        conexion.execute(INSERTAR_CONTACTO, ("uno@ejemplo.edu", "+59140000000", "100", 1))
+        conexion.execute(INSERTAR_CONTACTO, ("uno@ejemplo.edu", "+59140000000"))
         _insertar_guia(conexion)
         guia = conexion.execute("SELECT id FROM archivos WHERE tipo = 'guia_titulacion'").fetchone()[0]
     conectar_app = fabrica_conexiones(config.postgres_host, config.postgres_puerto, nombre,
@@ -186,7 +191,7 @@ def test_titulacion_con_la_guia_y_los_contactos(base_15):
     assert titulacion.guia.url == f"http://servidor/archivos/{guia}"
     assert (titulacion.guia.nombre_archivo, titulacion.guia.tipo_mime, titulacion.guia.tamano_bytes) == (
         "guia.pdf", "application/pdf", 10)
-    assert [(c.nombre, c.interno) for c in titulacion.contactos] == [("Persona de prueba", "100")]
+    assert [(c.nombre, c.telefono) for c in titulacion.contactos] == [("Persona de prueba", "+59140000000")]
 
 
 def test_la_ruta_de_archivos_entrega_solo_lo_que_existe(base_15, tmp_path):

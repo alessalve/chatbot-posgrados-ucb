@@ -19,7 +19,7 @@ def test_una_base_vacia_recibe_toda_la_secuencia_y_luego_nada(crear_base):
     with conectar(config, crear()) as conexion:
         assert migrar(conexion, pasos, SILENCIO) == [p.archivo for p in pasos]
         assert migrar(conexion, pasos, SILENCIO) == []  # segunda vez: nada pendiente
-        filas = conexion.execute("SELECT count(*) FROM migraciones_aplicadas WHERE ejecutada").fetchone()[0]
+        filas = conexion.execute("SELECT count(*) FROM mantenimiento.migraciones_aplicadas WHERE ejecutada").fetchone()[0]
         assert filas == len(pasos)
 
 
@@ -40,7 +40,7 @@ def test_una_migracion_que_falla_no_queda_registrada(crear_base):
     with conectar(config, crear()) as conexion:
         with pytest.raises(ErrorMigracion, match="Falló"):
             migrar(conexion, [pasos[0], roto], SILENCIO)
-        registradas = {f[0] for f in conexion.execute("SELECT archivo FROM migraciones_aplicadas")}
+        registradas = {f[0] for f in conexion.execute("SELECT archivo FROM mantenimiento.migraciones_aplicadas")}
         assert registradas == {pasos[0].archivo}
         # Tampoco quedó la tabla creada antes del error: todo el archivo se revirtió.
         assert conexion.execute("SELECT to_regclass('fallida')").fetchone()[0] is None
@@ -51,8 +51,31 @@ def test_la_linea_base_registra_sin_ejecutar(crear_base):
     pasos = leer_secuencia()
     with conectar(config, crear()) as conexion:
         linea_base(conexion, pasos, pasos[2].archivo, SILENCIO)
-        ejecutadas = conexion.execute("SELECT count(*) FROM migraciones_aplicadas WHERE ejecutada").fetchone()[0]
+        ejecutadas = conexion.execute("SELECT count(*) FROM mantenimiento.migraciones_aplicadas WHERE ejecutada").fetchone()[0]
         assert ejecutadas == 0
         assert conexion.execute("SELECT to_regclass('programas')").fetchone()[0] is None
         with pytest.raises(ErrorMigracion, match="una vez"):
             linea_base(conexion, pasos, pasos[2].archivo, SILENCIO)
+
+
+def test_el_registro_vive_en_mantenimiento(crear_base):
+    config, crear = crear_base
+    pasos = leer_secuencia()
+    with conectar(config, crear()) as conexion:
+        migrar(conexion, pasos[:1], SILENCIO)
+        assert conexion.execute("SELECT to_regclass('public.migraciones_aplicadas')").fetchone()[0] is None
+        assert conexion.execute(
+            "SELECT count(*) FROM mantenimiento.migraciones_aplicadas"
+        ).fetchone()[0] == 1
+
+
+def test_un_registro_antiguo_en_public_se_mueve_con_sus_filas(crear_base):
+    """Bases creadas antes del 10/12/2026: el registro estaba en public."""
+    config, crear = crear_base
+    pasos = leer_secuencia()
+    with conectar(config, crear()) as conexion:
+        migrar(conexion, pasos[:2], SILENCIO)
+        conexion.execute("ALTER TABLE mantenimiento.migraciones_aplicadas SET SCHEMA public")
+        conexion.commit()
+        assert migrar(conexion, pasos[:2], SILENCIO) == []  # no vuelve a ejecutar nada
+        assert conexion.execute("SELECT to_regclass('public.migraciones_aplicadas')").fetchone()[0] is None

@@ -34,7 +34,7 @@ class DatosConsulta:
 @dataclass(frozen=True)
 class PlanResumen:
     nombre: str
-    pago_inicial: Decimal
+    pago_inicial: Decimal | None  # vacío: el plan publica solo el precio total
     moneda: str
 
 
@@ -44,7 +44,6 @@ class ContactoInstitucional:
     cargo: str | None
     correo: str | None
     telefono: str | None
-    interno: str | None
 
 
 @dataclass(frozen=True)
@@ -98,8 +97,10 @@ class ModuloResumen:
 class PlanDetalle:
     nombre: str
     monto_total: Decimal
-    pago_inicial: Decimal
-    cantidad_cuotas: int
+    # Pago inicial, cuotas y monto de cuota: los tres o ninguno (migración 24). Sin
+    # ellos, el plan publica solo el precio total.
+    pago_inicial: Decimal | None
+    cantidad_cuotas: int | None
     monto_cuota: Decimal | None
     moneda: str
     pago_inicial_requerido: bool
@@ -113,22 +114,23 @@ class CuentaBancaria:
     numero_cuenta: str
     titular: str
     nit: str | None
-    permite_deposito: bool
-    permite_transferencia: bool
 
 
 @dataclass(frozen=True)
 class Descuento:
-    tipo: str
-    perfil: str | None  # vacío: para todos los perfiles
+    """Un descuento tal como se publica (migración 24): nombre, porcentaje y una
+    descripción literal (condiciones, mínimo de personas, si se suma al pago al contado).
+    Sin perfil vale para todos: es el del pago al contado."""
+
+    nombre: str
+    perfil: str | None
     perfil_nombre: str | None
     porcentaje: Decimal
-    es_grupal: bool
-    minimo_personas: int | None
-    condiciones: str | None
-    acumulable_con_contado: bool = False
-    # El descuento por pagar al contado (pronto pago): vale para todos los perfiles.
-    por_pago_al_contado: bool = False
+    descripcion: str | None = None
+
+    @property
+    def para_todos(self) -> bool:
+        return self.perfil is None
 
 
 @dataclass(frozen=True)

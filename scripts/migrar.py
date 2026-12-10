@@ -14,6 +14,10 @@ detiene: los cambios van siempre en una migración nueva.
 
 Se conecta con POSTGRES_USER, el dueño del esquema. La aplicación usa otro usuario,
 con permisos mínimos (migración 08).
+
+El registro vive en el esquema «mantenimiento», separado del modelo de negocio y sin
+acceso para la aplicación. Las bases creadas antes del 10/12/2026 lo tenían en
+«public»: la primera vez se mueve con sus filas (ver preparar_registro).
 """
 
 import argparse
@@ -29,8 +33,12 @@ from app.configuracion import RAIZ, Configuracion, cargar_configuracion
 
 SECUENCIA = RAIZ / "migraciones" / "secuencia.txt"
 
+REGISTRO = "mantenimiento.migraciones_aplicadas"
+
+# Un esquema nuevo no da acceso a nadie más que a su dueño: la aplicación
+# (chatbot_aplicacion) no puede leer ni escribir el registro.
 CREAR_REGISTRO = """
-CREATE TABLE IF NOT EXISTS migraciones_aplicadas (
+CREATE TABLE IF NOT EXISTS mantenimiento.migraciones_aplicadas (
     archivo text PRIMARY KEY,
     sha256 char(64) NOT NULL CHECK (sha256 ~ '^[0-9a-f]{64}$'),
     aplicada_en timestamptz NOT NULL DEFAULT now(),
@@ -83,10 +91,26 @@ def conectar(config: Configuracion, base: str | None = None) -> psycopg.Connecti
     )
 
 
-def aplicadas(conexion: psycopg.Connection) -> dict[str, str]:
+def preparar_registro(conexion: psycopg.Connection) -> None:
+    """Crea el registro en «mantenimiento». Si la base aún lo tiene en «public» (bases
+    anteriores al 10/12/2026), lo mueve con sus filas en vez de crear uno vacío, que
+    haría creer que no hay nada aplicado.
+
+    También agrega «mantenimiento» al final de la ruta de búsqueda de esta sesión: la
+    migración 08 nombra la tabla sin esquema, y en una base nueva debe encontrarla.
+    Lo que las migraciones crean sin esquema sigue yendo a «public», que va primero."""
+    conexion.execute("CREATE SCHEMA IF NOT EXISTS mantenimiento")
+    if conexion.execute("SELECT to_regclass('public.migraciones_aplicadas')").fetchone()[0]:
+        conexion.execute("ALTER TABLE public.migraciones_aplicadas SET SCHEMA mantenimiento")
     conexion.execute(CREAR_REGISTRO)
     conexion.commit()
-    return dict(conexion.execute("SELECT archivo, sha256 FROM migraciones_aplicadas").fetchall())
+    conexion.execute("SET search_path TO public, mantenimiento")
+    conexion.commit()
+
+
+def aplicadas(conexion: psycopg.Connection) -> dict[str, str]:
+    preparar_registro(conexion)
+    return dict(conexion.execute(f"SELECT archivo, sha256 FROM {REGISTRO}").fetchall())
 
 
 def verificar_huellas(pasos: list[Paso], registradas: dict[str, str]) -> None:
@@ -119,7 +143,7 @@ def migrar(conexion: psycopg.Connection, pasos: list[Paso], salida=print) -> lis
             with conexion.transaction():
                 conexion.execute(paso.contenido)
                 conexion.execute(
-                    "INSERT INTO migraciones_aplicadas (archivo, sha256, ejecutada) VALUES (%s, %s, true)",
+                    f"INSERT INTO {REGISTRO} (archivo, sha256, ejecutada) VALUES (%s, %s, true)",
                     (paso.archivo, paso.sha256),
                 )
         except psycopg.Error as error:
@@ -141,7 +165,7 @@ def linea_base(conexion: psycopg.Connection, pasos: list[Paso], hasta: str, sali
     with conexion.transaction():
         for paso in pasos[: nombres.index(hasta) + 1]:
             conexion.execute(
-                "INSERT INTO migraciones_aplicadas (archivo, sha256, ejecutada) VALUES (%s, %s, false)",
+                f"INSERT INTO {REGISTRO} (archivo, sha256, ejecutada) VALUES (%s, %s, false)",
                 (paso.archivo, paso.sha256),
             )
             salida(f"Registrado como línea base: {paso.archivo}")

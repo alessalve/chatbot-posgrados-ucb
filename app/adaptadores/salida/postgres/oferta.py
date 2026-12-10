@@ -42,13 +42,12 @@ class OfertaPostgres:
                 SELECT c.id, p.nombre, c.numero_version, c.estado_oferta, c.objetivo,
                        c.perfil_egreso, c.modalidad, c.descripcion_modalidad,
                        c.fecha_inicio_programada, c.fecha_fin_programada, c.horario_general,
-                       c.publico_objetivo, c.duracion, c.horas_academicas, p.sede,
-                       ca.nombre, ca.responsable_academico_nombre,
-                       ca.responsable_academico_telefono, d.coordinador_nombre,
-                       d.coordinador_telefono
+                       c.publico_objetivo, c.duracion, c.horas_academicas, c.sede,
+                       ca.nombre, k.responsable_nombre, k.responsable_telefono,
+                       k.coordinador_nombre, k.coordinador_telefono
                 FROM convocatorias c
                 JOIN programas p ON p.id = c.programa_id
-                JOIN departamentos d ON d.id = p.departamento_id
+                JOIN contactos_academicos k ON k.programa_id = p.id  -- migración 23
                 LEFT JOIN carreras ca ON ca.id = p.carrera_id
                 WHERE c.id = %s
                 """,
@@ -60,17 +59,18 @@ class OfertaPostgres:
             with conexion.cursor(row_factory=class_row(ModuloResumen)) as cursor:
                 modulos = cursor.execute(
                     """
-                    SELECT m.orden, m.nombre, m.tipo,
+                    SELECT m.orden, m.nombre, t.codigo AS tipo,
                            coalesce(
                                array_agg(d.nombre_completo ORDER BY d.nombre_completo)
                                    FILTER (WHERE d.id IS NOT NULL),
                                '{}'
                            ) AS docentes
                     FROM contenidos_academicos m
+                    JOIN tipos_contenido_academico t ON t.id = m.tipo_contenido_id
                     LEFT JOIN contenidos_docentes md ON md.contenido_id = m.id
                     LEFT JOIN docentes d ON d.id = md.docente_id
                     WHERE m.convocatoria_id = %s
-                    GROUP BY m.id
+                    GROUP BY m.id, t.codigo
                     ORDER BY m.orden
                     """,
                     (convocatoria_id,),
@@ -87,7 +87,6 @@ class OfertaPostgres:
                            condiciones
                     FROM planes_pago
                     WHERE convocatoria_id = %s
-                    ORDER BY id
                     """,
                     (convocatoria_id,),
                 ).fetchall()
@@ -96,46 +95,25 @@ class OfertaPostgres:
             with conexion.cursor(row_factory=class_row(CuentaBancaria)) as cursor:
                 cuentas = cursor.execute(
                     """
-                    SELECT banco, tipo_cuenta, numero_cuenta, titular, nit,
-                           permite_deposito, permite_transferencia
+                    SELECT banco, tipo_cuenta, numero_cuenta, titular, nit
                     FROM medios_pago
-                    WHERE tipo = 'cuenta_bancaria'
-                      AND habilitado
-                      AND (convocatoria_id = %s OR convocatoria_id IS NULL)
-                      AND (vigente_desde IS NULL OR vigente_desde <= current_date)
-                      AND (vigente_hasta IS NULL OR vigente_hasta >= current_date)
-                    ORDER BY convocatoria_id IS NULL, id
-                    """,
-                    (convocatoria_id,),
+                    WHERE tipo = 'cuenta_bancaria' AND habilitado
+                    ORDER BY id
+                    """
                 ).fetchall()
 
-            # Descuentos que alcanzan a esta convocatoria: los propios, los de su tipo
-            # de programa y los generales. Si hay varios del mismo tipo para un perfil,
-            # gana el más específico (el primero en este orden). El del pago al contado
-            # va primero: vale para todos los perfiles.
+            # Los descuentos valen para todos los programas (migración 24). El del pago
+            # al contado (sin perfil) va primero: vale para todos los perfiles.
             with conexion.cursor(row_factory=class_row(Descuento)) as cursor:
-                encontrados = cursor.execute(
+                descuentos = cursor.execute(
                     """
-                    SELECT d.tipo_descuento AS tipo, d.perfil, pp.nombre AS perfil_nombre,
-                           d.porcentaje, d.es_grupal, d.minimo_personas, d.condiciones,
-                           d.acumulable_con_contado, d.por_pago_al_contado
+                    SELECT d.nombre, pp.codigo AS perfil, pp.nombre AS perfil_nombre,
+                           d.porcentaje, d.descripcion
                     FROM descuentos d
-                    LEFT JOIN perfiles_postulante pp ON pp.codigo = d.perfil
-                    JOIN convocatorias c ON c.id = %s
-                    JOIN programas p ON p.id = c.programa_id
-                    WHERE d.vigente
-                      AND (d.convocatoria_id = c.id
-                           OR (d.convocatoria_id IS NULL
-                               AND (d.tipo_programa IS NULL OR d.tipo_programa = p.tipo)))
-                    ORDER BY NOT d.por_pago_al_contado, pp.orden NULLS FIRST, d.convocatoria_id IS NULL, d.tipo_programa IS NULL, d.id
-                    """,
-                    (convocatoria_id,),
+                    LEFT JOIN perfiles_postulante pp ON pp.id = d.perfil_id
+                    ORDER BY pp.orden NULLS FIRST, d.id
+                    """
                 ).fetchall()
-        descuentos, vistos = [], set()
-        for descuento in encontrados:
-            if (descuento.perfil, descuento.tipo) not in vistos:
-                vistos.add((descuento.perfil, descuento.tipo))
-                descuentos.append(descuento)
 
         (id_, programa, version, estado, objetivo, perfil_egreso, modalidad,
          descripcion_modalidad, inicio, fin, horario, publico_objetivo, duracion, horas, sede,
@@ -168,10 +146,10 @@ class OfertaPostgres:
         with self.conectar() as conexion:
             fila = conexion.execute(
                 """
-                SELECT coordinador_nombre, coordinador_telefono
-                FROM departamentos
-                WHERE coordinador_nombre IS NOT NULL
-                ORDER BY id
+                SELECT u.nombre, u.telefono_publico
+                FROM departamentos d
+                JOIN usuarios u ON u.id = d.coordinador_id AND u.activo  -- migración 23
+                ORDER BY d.id
                 LIMIT 1
                 """
             ).fetchone()
@@ -190,7 +168,6 @@ class OfertaPostgres:
                                SELECT todos.nombre
                                FROM planes_pago todos
                                WHERE todos.convocatoria_id = c.id
-                               ORDER BY todos.id
                            ) AS planes_disponibles,
                            p.nombre AS plan,
                            p.pago_inicial,

@@ -25,12 +25,13 @@ def test_los_modulos_ya_no_tienen_fechas(bd):
             "SELECT column_name FROM information_schema.columns WHERE table_name = 'contenidos_academicos'"
         ).fetchall()
     }
-    assert columnas == {"id", "convocatoria_id", "orden", "nombre", "tipo", "descripcion"}
+    assert columnas == {"id", "convocatoria_id", "orden", "nombre", "tipo_contenido_id", "descripcion"}
 
 
 def test_la_descripcion_es_opcional_pero_no_vacia(bd):
     convocatoria = _convocatoria(bd, SIG)
-    insertar = "INSERT INTO contenidos_academicos (convocatoria_id, orden, nombre, tipo, descripcion) VALUES (%s, %s, 'Nuevo', 'modulo', %s)"
+    insertar = ("INSERT INTO contenidos_academicos (convocatoria_id, orden, nombre, tipo_contenido_id, descripcion) "
+                "VALUES (%s, %s, 'Nuevo', (SELECT id FROM tipos_contenido_academico WHERE codigo = 'modulo'), %s)")
     assert not rechaza(bd, insertar, (convocatoria, 90, None))
     assert rechaza(bd, insertar, (convocatoria, 91, "   "))
 

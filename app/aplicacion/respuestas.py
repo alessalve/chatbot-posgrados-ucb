@@ -19,11 +19,10 @@ EstadoRespuesta = Literal[
 @dataclass(frozen=True)
 class Derivacion:
     """La consulta no se responde dentro de los límites del chatbot: corresponde a una
-    persona. motivo: fuera_de_limite (no está autorizado a responderla) o
-    atencion_humana (la persona lo pidió). area: a quién le toca."""
+    persona, y el chat entrega su contacto. motivo: fuera_de_limite (no está
+    autorizado a responderla) o atencion_humana (la persona lo pidió)."""
 
     motivo: Literal["fuera_de_limite", "atencion_humana"]
-    area: Literal["academica", "administrativa", "general"]
 
 CIERRE = "¿Tienes otra duda con la que pueda ayudarte?"
 
