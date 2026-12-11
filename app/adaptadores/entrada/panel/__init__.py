@@ -11,11 +11,13 @@ from fastapi.staticfiles import StaticFiles
 
 from app.adaptadores.entrada.panel.errores import registrar_errores
 from app.adaptadores.entrada.panel.rutas.acceso import crear_router_acceso
+from app.adaptadores.entrada.panel.rutas.academico import crear_router_academico
 from app.adaptadores.entrada.panel.rutas.convocatorias import crear_router_convocatorias
 from app.adaptadores.entrada.panel.rutas.usuarios import crear_router_usuarios
 from app.adaptadores.entrada.panel.seguridad import CabecerasDelPanel
 from app.adaptadores.entrada.panel.sesion import Autenticacion, CookiesDelPanel, ProteccionCsrf
 from app.adaptadores.entrada.panel.vistas import Vistas
+from app.aplicacion.panel.academico import ServiciosAcademicos, ServiciosDocentes
 from app.aplicacion.panel.acceso import ServiciosAcceso
 from app.aplicacion.panel.convocatorias import ServiciosConvocatorias, ServiciosProgramas
 from app.aplicacion.panel.usuarios import ServiciosUsuarios
@@ -25,6 +27,7 @@ CARPETA_ESTATICOS = Path(__file__).resolve().parent / "estaticos"
 
 def instalar_panel(aplicacion: FastAPI, *, acceso: ServiciosAcceso, usuarios: ServiciosUsuarios,
                    convocatorias: ServiciosConvocatorias, programas: ServiciosProgramas,
+                   academicos: ServiciosAcademicos, docentes: ServiciosDocentes,
                    cookies_seguras: bool) -> None:
     """Agrega al backend las rutas, los estáticos, las cabeceras y los errores del panel.
 
@@ -40,3 +43,4 @@ def instalar_panel(aplicacion: FastAPI, *, acceso: ServiciosAcceso, usuarios: Se
     aplicacion.include_router(crear_router_acceso(vistas, acceso, autenticacion))
     aplicacion.include_router(crear_router_usuarios(vistas, usuarios, autenticacion))
     aplicacion.include_router(crear_router_convocatorias(vistas, convocatorias, programas, autenticacion))
+    aplicacion.include_router(crear_router_academico(vistas, academicos, docentes, autenticacion))

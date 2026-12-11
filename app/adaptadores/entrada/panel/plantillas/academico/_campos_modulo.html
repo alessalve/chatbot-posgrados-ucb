@@ -1,0 +1,22 @@
+{#- Campos de un módulo, compartidos por «Agregar» y «Editar». `texto`: lo escrito o lo guardado. -#}
+{% from "componentes/formulario.html" import campo, seleccion, texto_largo %}
+{{ campo("nombre", "Nombre", valor=texto.nombre, requerido=True,
+         ayuda="Tal como aparece en el afiche, por ejemplo: Pruebas de Penetración") }}
+{{ seleccion("tipo", "Tipo de contenido", contenido.tipos, valor=texto.tipo, vacia="Elige el tipo") }}
+{{ texto_largo("descripcion", "Descripción", texto.descripcion, filas=5,
+               ayuda="Qué se aprende en este módulo. El chat responde las preguntas sobre el contenido solo con este texto: si queda vacío, el módulo aparece en la lista pero el chat no puede explicar qué se ve en él.") }}
+<fieldset class="mb-3">
+  <legend class="form-label fs-6">Docentes</legend>
+  {% if contenido.docentes %}
+  <div class="panel-casillas border rounded p-2">
+    {% for docente in contenido.docentes %}
+    <div class="form-check">
+      <input class="form-check-input" type="checkbox" name="docentes" value="{{ docente.id }}"
+             id="docente-{{ docente.id }}"{% if docente.id | string in texto.docentes %} checked{% endif %}>
+      <label class="form-check-label" for="docente-{{ docente.id }}">{{ docente.nombre }}</label>
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+  <div class="form-text">¿No está en la lista? <a href="/panel/docentes/nuevo">Regístralo</a> y vuelve a esta página.</div>
+</fieldset>

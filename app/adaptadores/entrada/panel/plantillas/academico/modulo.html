@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% from "componentes/formulario.html" import csrf_oculto, boton %}
+{% block titulo %}{{ modulo.datos.nombre }} · {{ c.programa }}{% endblock %}
+{% block contenido %}
+<p><a href="/panel/convocatorias/{{ c.id }}/contenido#modulo-{{ modulo.id }}">← Contenido académico</a></p>
+<h1 class="h3 mb-1">{{ modulo.orden }}. {{ modulo.datos.nombre }}</h1>
+<p class="text-muted">{{ c.programa }} · versión {{ c.datos.numero_version }}</p>
+<form class="panel-formulario-ancho" method="post" action="/panel/modulos/{{ modulo.id }}">
+  {{ csrf_oculto(csrf) }}
+  {% include "academico/_campos_modulo.html" %}
+  {{ boton("Guardar cambios") }}
+</form>
+{% endblock %}

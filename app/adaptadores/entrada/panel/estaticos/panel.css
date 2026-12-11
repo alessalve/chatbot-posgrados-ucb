@@ -16,3 +16,6 @@
 .panel-estado-en_curso { background: #6f42c1; }
 .panel-estado-finalizada { background: #343a40; }
 .panel-estado-cancelada { background: #b02a37; }
+
+/* Etapa 3: casillas de docentes con desplazamiento propio cuando la lista crece. */
+.panel-casillas { max-height: 16rem; overflow-y: auto; }

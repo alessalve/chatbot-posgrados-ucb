@@ -12,6 +12,7 @@ from types import TracebackType
 from typing import Protocol, Self
 
 from app.dominio.convocatorias import DatosConvocatoria, DatosPrograma
+from app.dominio.docencia import DatosDocente, DatosModulo
 from app.dominio.oferta import EstadoOferta
 from app.dominio.seguridad import EnlaceGuardado, Finalidad, Rol, SesionGuardada, Usuario
 
@@ -320,3 +321,76 @@ class UnidadDeTrabajoConvocatorias(UnidadDeTrabajo, Protocol):
 
 
 NuevaUnidadConvocatorias = Callable[[], UnidadDeTrabajoConvocatorias]
+
+
+# --- Etapa 3: información académica ------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Modulo:
+    """Un elemento del contenido académico de una convocatoria, con sus docentes."""
+
+    id: int
+    convocatoria_id: int
+    orden: int
+    tipo: str  # nombre del tipo en el catálogo (Módulo, Diplomado, Trabajo final)
+    datos: DatosModulo  # incluye los ids de sus docentes
+    nombres_docentes: list[str]
+
+
+@dataclass(frozen=True)
+class Docente:
+    id: int
+    datos: DatosDocente
+    modulos: list[str]  # dónde dicta: «Programa · versión N · Módulo»
+
+
+class RepositorioModulos(Protocol):
+    def listar(self, convocatoria_id: int) -> list[Modulo]: ...
+
+    def buscar(self, modulo_id: int) -> Modulo | None: ...
+
+    def tipos(self) -> list[tuple[int, str]]: ...
+
+    def agregar(self, convocatoria_id: int, datos: DatosModulo) -> int:
+        """Al final del contenido (orden siguiente), con sus docentes."""
+        ...
+
+    def actualizar(self, modulo_id: int, datos: DatosModulo) -> None:
+        """Datos y docentes: los docentes quedan exactamente los de `datos`."""
+        ...
+
+    def intercambiar(self, modulo_id: int, otro_id: int) -> None:
+        """Intercambia el orden de dos módulos de la misma convocatoria."""
+        ...
+
+    def eliminar(self, modulo_id: int) -> None:
+        """Lo borra y corre los siguientes un lugar, para que el orden quede sin huecos."""
+        ...
+
+
+class RepositorioDocentes(Protocol):
+    def listar(self, busqueda: str | None) -> list[Docente]:
+        """Por nombre, sin distinguir mayúsculas ni tildes."""
+        ...
+
+    def buscar(self, docente_id: int) -> Docente | None: ...
+
+    def existe_nombre(self, nombre: str, salvo_id: int | None = None) -> bool: ...
+
+    def existentes(self, ids: tuple[int, ...]) -> set[int]: ...
+
+    def crear(self, datos: DatosDocente) -> int: ...
+
+    def actualizar(self, docente_id: int, datos: DatosDocente) -> None: ...
+
+    def eliminar(self, docente_id: int) -> None: ...
+
+
+class UnidadDeTrabajoAcademico(UnidadDeTrabajo, Protocol):
+    convocatorias: RepositorioConvocatorias  # para el alcance y el estado de la convocatoria
+    modulos: RepositorioModulos
+    docentes: RepositorioDocentes
+
+
+NuevaUnidadAcademico = Callable[[], UnidadDeTrabajoAcademico]

@@ -14,6 +14,7 @@ from fastapi import FastAPI
 
 from app.adaptadores.entrada.panel import instalar_panel
 from app.aplicacion.errores import CorreoNoDisponible
+from app.aplicacion.panel.academico import ServiciosAcademicos, ServiciosDocentes
 from app.aplicacion.panel.acceso import Enlaces, ServiciosAcceso
 from app.aplicacion.panel.convocatorias import ServiciosConvocatorias, ServiciosProgramas
 from app.aplicacion.panel.intentos import LimiteDeIntentos
@@ -21,8 +22,10 @@ from app.aplicacion.panel.puertos import (
     Convocatoria,
     Cuenta,
     CuentaConClave,
+    Docente,
     FilaConvocatoria,
     LugarDePrograma,
+    Modulo,
     Persona,
     Programa,
     ProgramaConResponsables,
@@ -30,6 +33,7 @@ from app.aplicacion.panel.puertos import (
 )
 from app.aplicacion.panel.usuarios import ServiciosUsuarios
 from app.dominio.convocatorias import DatosConvocatoria, DatosPrograma
+from app.dominio.docencia import DatosDocente, DatosModulo
 from app.dominio.errores import NoEncontrado, ReglaIncumplida
 from app.dominio.seguridad import EnlaceGuardado, SesionGuardada, Usuario
 
@@ -103,6 +107,11 @@ class Estado:
         10: "Diplomado en Ciberseguridad", 11: "Diplomado en Redes", 20: "Diplomado en Calidad"})
     tipos: dict[int, str] = field(default_factory=lambda: {1: "Diplomado", 2: "Especialidad"})
     convocatorias: dict[int, dict] = field(default_factory=dict)
+    # Etapa 3. módulo → {convocatoria, orden, datos: DatosModulo}; docente → DatosDocente.
+    modulos: dict[int, dict] = field(default_factory=dict)
+    docentes: dict[int, DatosDocente] = field(default_factory=dict)
+    tipos_contenido: dict[int, str] = field(default_factory=lambda: {
+        1: "Módulo", 2: "Diplomado", 3: "Trabajo final"})
     asignaciones: set[tuple[int, int]] = field(default_factory=set)
     sesiones: dict[str, dict] = field(default_factory=dict)
     enlaces: dict[str, dict] = field(default_factory=dict)
@@ -299,8 +308,16 @@ class ConvocatoriasEnMemoria:
         convocatoria_id = self._nuevo_id()
         self.e.convocatorias[convocatoria_id] = {
             "programa": programa_id, "estado": estado, "revision": 1, "datos": datos, "plan": plan,
-            "modulos": [f"Módulo {n}" for n in range(1, modulos + 1)], "intereses": intereses, "inscripciones": 0}
+            "intereses": intereses, "inscripciones": 0}
+        for n in range(1, modulos + 1):
+            self.e.modulos[self._nuevo_id()] = {
+                "convocatoria": convocatoria_id, "orden": n,
+                "datos": DatosModulo(f"Módulo {n}", 1, f"Descripción del módulo {n}.")}
         return convocatoria_id
+
+    def _modulos_de(self, convocatoria_id) -> list[tuple[int, dict]]:
+        return sorted(((i, m) for i, m in self.e.modulos.items() if m["convocatoria"] == convocatoria_id),
+                      key=lambda par: par[1]["orden"])
 
     def listar(self, programas, programa_id, estado) -> list[FilaConvocatoria]:
         return [
@@ -315,7 +332,7 @@ class ConvocatoriasEnMemoria:
         if c is None:
             return None
         return Convocatoria(convocatoria_id, c["programa"], self.e.nombres_programa[c["programa"]], "Diplomado",
-                            c["estado"], c["revision"], c["datos"], c["plan"], len(c["modulos"]),
+                            c["estado"], c["revision"], c["datos"], c["plan"], len(self._modulos_de(convocatoria_id)),
                             c["intereses"], c["inscripciones"])
 
     def existe_version(self, programa_id, numero_version, salvo_id=None) -> bool:
@@ -352,13 +369,97 @@ class ConvocatoriasEnMemoria:
         o = self.e.convocatorias[convocatoria_id]
         datos = replace(o["datos"], numero_version=numero_version, fecha_inicio=None, fecha_fin=None)
         nueva = self.agregar(o["programa"], datos, plan=o["plan"])
-        self.e.convocatorias[nueva]["modulos"] = list(o["modulos"])
+        for _, m in self._modulos_de(convocatoria_id):  # con sus docentes, emparejados por orden
+            self.e.modulos[self._nuevo_id()] = {**m, "convocatoria": nueva}
         return nueva
 
     def eliminar(self, convocatoria_id) -> None:
         if self.e.convocatorias[convocatoria_id]["estado"] != "borrador":  # disparador de la migración 27
             raise ReglaIncumplida("Solo se puede eliminar una convocatoria en borrador.")
         del self.e.convocatorias[convocatoria_id]
+        for modulo_id, _ in self._modulos_de(convocatoria_id):  # ON DELETE CASCADE
+            del self.e.modulos[modulo_id]
+
+
+class ModulosEnMemoria:
+    def __init__(self, estado: Estado):
+        self.e = estado
+        self._convocatorias = ConvocatoriasEnMemoria(estado)
+
+    def _modulo(self, modulo_id) -> Modulo:
+        m = self.e.modulos[modulo_id]
+        nombres = sorted(self.e.docentes[d].nombre_completo for d in m["datos"].docentes)
+        return Modulo(modulo_id, m["convocatoria"], m["orden"], self.e.tipos_contenido[m["datos"].tipo_id],
+                      m["datos"], nombres)
+
+    def listar(self, convocatoria_id) -> list[Modulo]:
+        return [self._modulo(i) for i, _ in self._convocatorias._modulos_de(convocatoria_id)]
+
+    def buscar(self, modulo_id) -> Modulo | None:
+        return self._modulo(modulo_id) if modulo_id in self.e.modulos else None
+
+    def tipos(self) -> list[tuple[int, str]]:
+        return sorted(self.e.tipos_contenido.items())
+
+    def agregar(self, convocatoria_id, datos) -> int:
+        orden = len(self._convocatorias._modulos_de(convocatoria_id)) + 1
+        modulo_id = self._convocatorias._nuevo_id()
+        self.e.modulos[modulo_id] = {"convocatoria": convocatoria_id, "orden": orden, "datos": datos}
+        return modulo_id
+
+    def actualizar(self, modulo_id, datos) -> None:
+        self.e.modulos[modulo_id]["datos"] = datos
+
+    def intercambiar(self, modulo_id, otro_id) -> None:
+        a, b = self.e.modulos[modulo_id], self.e.modulos[otro_id]
+        a["orden"], b["orden"] = b["orden"], a["orden"]
+
+    def eliminar(self, modulo_id) -> None:
+        borrado = self.e.modulos.pop(modulo_id)
+        for m in self.e.modulos.values():
+            if m["convocatoria"] == borrado["convocatoria"] and m["orden"] > borrado["orden"]:
+                m["orden"] -= 1
+
+
+class DocentesEnMemoria:
+    def __init__(self, estado: Estado):
+        self.e = estado
+
+    def _docente(self, docente_id) -> Docente:
+        dicta = [f"{self.e.nombres_programa[self.e.convocatorias[m['convocatoria']]['programa']]} · versión "
+                 f"{self.e.convocatorias[m['convocatoria']]['datos'].numero_version} · {m['datos'].nombre}"
+                 for m in self.e.modulos.values() if docente_id in m["datos"].docentes]
+        return Docente(docente_id, self.e.docentes[docente_id], dicta)
+
+    def listar(self, busqueda) -> list[Docente]:
+        def comparable(texto):
+            return texto.lower().translate(str.maketrans("áéíóúüñ", "aeiouun"))
+        return sorted((self._docente(i) for i, d in self.e.docentes.items()
+                       if busqueda is None or comparable(busqueda) in comparable(d.nombre_completo)),
+                      key=lambda d: d.datos.nombre_completo)
+
+    def buscar(self, docente_id) -> Docente | None:
+        return self._docente(docente_id) if docente_id in self.e.docentes else None
+
+    def existe_nombre(self, nombre, salvo_id=None) -> bool:
+        return any(d.nombre_completo.lower() == nombre.lower() and i != salvo_id for i, d in self.e.docentes.items())
+
+    def existentes(self, ids) -> set[int]:
+        return set(ids) & set(self.e.docentes)
+
+    def crear(self, datos) -> int:
+        docente_id = self.e.siguiente_id
+        self.e.siguiente_id += 1
+        self.e.docentes[docente_id] = datos
+        return docente_id
+
+    def actualizar(self, docente_id, datos) -> None:
+        self.e.docentes[docente_id] = datos
+
+    def eliminar(self, docente_id) -> None:
+        if any(docente_id in m["datos"].docentes for m in self.e.modulos.values()):  # clave foránea
+            raise ReglaIncumplida("El docente dicta algún módulo.")
+        del self.e.docentes[docente_id]
 
 
 class ProgramasEnMemoria:
@@ -430,6 +531,8 @@ class UnidadEnMemoria:
         self.enlaces = EnlacesEnMemoria(self._copia)
         self.convocatorias = ConvocatoriasEnMemoria(self._copia)
         self.programas = ProgramasEnMemoria(self._copia)
+        self.modulos = ModulosEnMemoria(self._copia)
+        self.docentes = DocentesEnMemoria(self._copia)
         return self
 
     def confirmar(self) -> None:
@@ -449,17 +552,26 @@ class Panel:
     usuarios: ServiciosUsuarios
     convocatorias: ServiciosConvocatorias
     programas: ServiciosProgramas
+    academicos: ServiciosAcademicos
+    docentes: ServiciosDocentes
 
     def aplicacion(self, cookies_seguras: bool = False) -> FastAPI:
         aplicacion = FastAPI()
         instalar_panel(aplicacion, acceso=self.acceso, usuarios=self.usuarios,
                        convocatorias=self.convocatorias, programas=self.programas,
+                       academicos=self.academicos, docentes=self.docentes,
                        cookies_seguras=cookies_seguras)
         return aplicacion
 
     def agregar_convocatoria(self, programa_id: int, version: int, **opciones) -> int:
         datos = opciones.pop("datos", None) or DatosConvocatoria(version, "Cochabamba")
         return ConvocatoriasEnMemoria(self.base.estado).agregar(programa_id, datos, **opciones)
+
+    def agregar_docente(self, nombre: str, grado: str | None = None) -> int:
+        return DocentesEnMemoria(self.base.estado).crear(DatosDocente(nombre, grado))
+
+    def modulos(self, convocatoria_id: int) -> list[Modulo]:
+        return ModulosEnMemoria(self.base.estado).listar(convocatoria_id)
 
 
 def crear_panel() -> Panel:
@@ -472,4 +584,4 @@ def crear_panel() -> Panel:
                              LimiteDeIntentos(reloj, 3, ventana))
     usuarios = ServiciosUsuarios(nueva_unidad, enlaces, reloj, frozenset({"ucb.edu.bo"}))
     return Panel(base, reloj, hashes, correo, acceso, usuarios, ServiciosConvocatorias(nueva_unidad),
-                 ServiciosProgramas(nueva_unidad))
+                 ServiciosProgramas(nueva_unidad), ServiciosAcademicos(nueva_unidad), ServiciosDocentes(nueva_unidad))

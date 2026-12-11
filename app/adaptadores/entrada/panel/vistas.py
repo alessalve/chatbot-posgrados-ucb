@@ -36,6 +36,7 @@ class OpcionMenu:
 MENU = (
     OpcionMenu("Inicio", "/panel/inicio"),
     OpcionMenu("Convocatorias", "/panel/convocatorias", "editar_programa"),
+    OpcionMenu("Docentes", "/panel/docentes", "editar_programa"),
     OpcionMenu("Asignaciones", "/panel/asignaciones", "gestionar_asignaciones"),
     OpcionMenu("Usuarios", "/panel/usuarios", "gestionar_usuarios"),
 )

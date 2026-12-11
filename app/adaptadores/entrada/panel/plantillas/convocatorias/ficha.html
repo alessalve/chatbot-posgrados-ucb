@@ -46,6 +46,10 @@
   </div>
 </section>
 
+{#- --- Secciones ------------------------------------------------------------------------- -#}
+<p><a class="btn btn-outline-primary" href="/panel/convocatorias/{{ c.id }}/contenido">Contenido académico
+  ({{ c.cantidad_modulos }} {{ "módulo" if c.cantidad_modulos == 1 else "módulos" }})</a></p>
+
 {#- --- Datos ----------------------------------------------------------------------------- -#}
 <h2 class="h5">Datos de la convocatoria</h2>
 <form class="panel-formulario-ancho" method="post" action="/panel/convocatorias/{{ c.id }}">
@@ -55,9 +59,8 @@
   <input type="hidden" name="revision" value="{{ revision }}">
   {% set version_fija = c.estado != "borrador" %}
   {% include "convocatorias/_campos.html" %}
-  <p class="small text-muted">El contenido académico, el plan de pago, los archivos y el grupo de WhatsApp se editan
-     en sus propias secciones (próximas etapas del panel). Hoy tiene {{ c.cantidad_modulos }}
-     {{ "módulo" if c.cantidad_modulos == 1 else "módulos" }} y {{ "un" if c.tiene_plan_de_pago else "ningún" }} plan de pago.</p>
+  <p class="small text-muted">El plan de pago, los archivos y el grupo de WhatsApp se editan en sus propias secciones
+     (próximas etapas del panel). Hoy tiene {{ "un" if c.tiene_plan_de_pago else "ningún" }} plan de pago.</p>
   {{ boton("Guardar cambios") }}
 </form>
 

@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% from "componentes/formulario.html" import csrf_oculto, boton, campo %}
+{% from "componentes/dialogo.html" import abrir_dialogo, confirmar %}
+{% block titulo %}{{ docente.datos.nombre_completo if docente else "Registrar docente" }}{% endblock %}
+{% block contenido %}
+<p><a href="/panel/docentes">← Docentes</a></p>
+<h1 class="h3 mb-3">{{ docente.datos.nombre_completo if docente else "Registrar docente" }}</h1>
+<form class="panel-formulario" method="post" action="{{ '/panel/docentes/%d' % docente.id if docente else '/panel/docentes' }}">
+  {{ csrf_oculto(csrf) }}
+  {{ campo("nombre_completo", "Nombre completo", valor=texto.nombre_completo, requerido=True,
+           ayuda="Con el grado, si así se muestra en el chat; por ejemplo: Ing. Ana Pérez Rojas") }}
+  {{ campo("grado_academico", "Grado académico", valor=texto.grado_academico, ayuda="Por ejemplo: Magíster en Ciberseguridad") }}
+  {{ campo("telefono", "Celular (opcional)", tipo="tel", valor=texto.telefono, autocompletar="off",
+           ayuda="No se muestra en el chat. Se usará para el grupo de WhatsApp de docentes.") }}
+  {{ boton("Guardar cambios" if docente else "Registrar") }}
+</form>
+
+{% if docente %}
+<h2 class="h5 mt-4">Dónde dicta</h2>
+{% if docente.modulos %}
+<ul>{% for m in docente.modulos %}<li>{{ m }}</li>{% endfor %}</ul>
+<p class="small text-muted">Para eliminarlo, primero quítalo de estos módulos.</p>
+{% else %}
+<p class="text-muted">No dicta ningún módulo.</p>
+{{ abrir_dialogo("eliminar", "Eliminar docente") }}
+{{ confirmar("eliminar", "Eliminar a " ~ docente.datos.nombre_completo,
+             "Se borrará del registro de docentes. No se puede deshacer.",
+             "/panel/docentes/%d/eliminar" % docente.id, csrf) }}
+{% endif %}
+{% endif %}
+{% endblock %}

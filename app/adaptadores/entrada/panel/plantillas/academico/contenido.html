@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% from "componentes/formulario.html" import csrf_oculto, boton %}
+{% from "componentes/dialogo.html" import abrir_dialogo, confirmar %}
+{% block titulo %}Contenido académico · {{ c.programa }} · versión {{ c.datos.numero_version }}{% endblock %}
+{% block contenido %}
+<p><a href="/panel/convocatorias/{{ c.id }}">← {{ c.programa }} · versión {{ c.datos.numero_version }}</a></p>
+<h1 class="h3 mb-1">Contenido académico</h1>
+<p class="text-muted">{{ c.programa }} · versión {{ c.datos.numero_version }} ·
+  <span class="badge panel-estado-{{ c.estado }}">{{ estados[c.estado] }}</span></p>
+
+{% set modulos = contenido.modulos %}
+{% if modulos %}
+<ol class="list-unstyled panel-modulos">
+  {% for m in modulos %}
+  <li class="card mb-2" id="modulo-{{ m.id }}">
+    <div class="card-body d-flex gap-3 align-items-start">
+      {#- Reordenar con botones (sin arrastrar): se puede usar con teclado y lector de pantalla. -#}
+      <div class="d-flex flex-column gap-1">
+        <form method="post" action="/panel/modulos/{{ m.id }}/subir">{{ csrf_oculto(csrf) }}
+          <button class="btn btn-sm btn-outline-secondary" type="submit"{% if loop.first %} disabled{% endif %}
+                  aria-label="Subir «{{ m.datos.nombre }}»">↑</button></form>
+        <form method="post" action="/panel/modulos/{{ m.id }}/bajar">{{ csrf_oculto(csrf) }}
+          <button class="btn btn-sm btn-outline-secondary" type="submit"{% if loop.last %} disabled{% endif %}
+                  aria-label="Bajar «{{ m.datos.nombre }}»">↓</button></form>
+      </div>
+      <div class="flex-grow-1">
+        <h2 class="h6 mb-1">{{ m.orden }}. {{ m.datos.nombre }} <span class="badge text-bg-light">{{ m.tipo }}</span></h2>
+        <p class="small mb-1">{{ m.nombres_docentes | join(", ") if m.nombres_docentes else "Sin docente asignado" }}</p>
+        {% if m.datos.descripcion %}
+        <p class="small text-muted mb-0">{{ m.datos.descripcion | truncate(220) }}</p>
+        {% else %}
+        <p class="small text-danger mb-0">Sin descripción: el chat no puede explicar qué se ve en este módulo.</p>
+        {% endif %}
+      </div>
+      <div class="d-flex flex-column gap-1">
+        <a class="btn btn-sm btn-outline-primary" href="/panel/modulos/{{ m.id }}">Editar</a>
+        {{ abrir_dialogo("eliminar-" ~ m.id, "Eliminar") }}
+      </div>
+    </div>
+    {{ confirmar("eliminar-" ~ m.id, "Eliminar «" ~ m.datos.nombre ~ "»",
+                 "Se borrará el módulo y se quitarán sus docentes de él (los docentes siguen registrados). Los módulos siguientes suben un lugar. No se puede deshacer.",
+                 "/panel/modulos/%d/eliminar" % m.id, csrf) }}
+  </li>
+  {% endfor %}
+</ol>
+{% else %}
+<p class="text-muted">Todavía no tiene módulos. Para abrir inscripciones hace falta al menos uno.</p>
+{% endif %}
+
+<h2 class="h5 mt-4">Agregar al contenido</h2>
+<form class="panel-formulario-ancho" method="post" action="/panel/convocatorias/{{ c.id }}/contenido">
+  {{ csrf_oculto(csrf) }}
+  {% include "academico/_campos_modulo.html" %}
+  {{ boton("Agregar al final") }}
+</form>
+{% endblock %}

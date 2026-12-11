@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block titulo %}Docentes{% endblock %}
+{% block contenido %}
+<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+  <h1 class="h3 mb-0">Docentes</h1>
+  <a class="btn btn-primary" href="/panel/docentes/nuevo">Registrar docente</a>
+</div>
+<p class="text-muted small">El registro es compartido: un mismo docente puede dictar en programas de varias carreras.
+  Su nombre aparece en el chat cuando alguien pregunta quién dicta un módulo.</p>
+
+{#- La búsqueda se aplica mientras se escribe: HTMX trae la página y reemplaza solo la tabla. -#}
+<form class="mb-3" method="get" action="/panel/docentes" role="search"
+      hx-get="/panel/docentes" hx-trigger="input changed delay:300ms from:#busqueda, search from:#busqueda"
+      hx-target="#tabla" hx-select="#tabla" hx-swap="outerHTML" hx-push-url="true">
+  <label class="form-label" for="busqueda">Buscar por nombre</label>
+  <input class="form-control" id="busqueda" type="search" name="q" value="{{ busqueda }}" autocomplete="off">
+</form>
+
+<div id="tabla">
+{% if docentes %}
+<div class="table-responsive">
+<table class="table align-middle">
+  <thead><tr><th>Nombre</th><th>Grado académico</th><th>Dicta</th><th></th></tr></thead>
+  <tbody>
+  {% for d in docentes %}
+    <tr>
+      <td>{{ d.datos.nombre_completo }}</td>
+      <td>{{ d.datos.grado_academico or "—" }}</td>
+      <td>{{ d.modulos | length }} {{ "módulo" if d.modulos | length == 1 else "módulos" }}</td>
+      <td><a class="btn btn-sm btn-outline-primary" href="/panel/docentes/{{ d.id }}">Abrir</a></td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% else %}
+<p class="text-muted">{{ "Ningún docente coincide con «" ~ busqueda ~ "»." if busqueda else "Todavía no hay docentes registrados." }}</p>
+{% endif %}
+</div>
+{% endblock %}

@@ -21,6 +21,7 @@ from app.adaptadores.salida.postgres.acceso import UnidadDeTrabajoAccesoPostgres
 from app.adaptadores.salida.postgres.archivos import ArchivosPostgres
 from app.adaptadores.salida.postgres.conexion import Conectar, fabrica_conexiones
 from app.adaptadores.salida.postgres.convocatorias import UnidadDeTrabajoConvocatoriasPostgres
+from app.adaptadores.salida.postgres.docencia import UnidadDeTrabajoAcademicoPostgres
 from app.adaptadores.salida.postgres.conversaciones import RegistroConversacionesPostgres
 from app.adaptadores.salida.postgres.inscripcion import InscripcionPostgres
 from app.adaptadores.salida.postgres.interesados import InteresadosPostgres
@@ -32,6 +33,7 @@ from app.aplicacion.chat.temas import EJEMPLOS_TEMAS
 from app.aplicacion.chat.turnos import Turnos
 from app.aplicacion.errores import ServicioNoDisponible
 from app.aplicacion.panel.acceso import Enlaces, ServiciosAcceso
+from app.aplicacion.panel.academico import ServiciosAcademicos, ServiciosDocentes
 from app.aplicacion.panel.convocatorias import ServiciosConvocatorias, ServiciosProgramas
 from app.aplicacion.panel.intentos import LimiteDeIntentos
 from app.aplicacion.panel.puertos import Correo
@@ -47,6 +49,8 @@ class ServiciosPanel:
     usuarios: ServiciosUsuarios
     convocatorias: ServiciosConvocatorias
     programas: ServiciosProgramas
+    academicos: ServiciosAcademicos
+    docentes: ServiciosDocentes
 
 
 @dataclass(frozen=True)
@@ -150,8 +154,12 @@ def construir_panel(config: Configuracion, conectar: Conectar) -> ServiciosPanel
     def nueva_unidad_convocatorias() -> UnidadDeTrabajoConvocatoriasPostgres:
         return UnidadDeTrabajoConvocatoriasPostgres(conectar)
 
+    def nueva_unidad_academico() -> UnidadDeTrabajoAcademicoPostgres:
+        return UnidadDeTrabajoAcademicoPostgres(conectar)
+
     return ServiciosPanel(acceso, usuarios, ServiciosConvocatorias(nueva_unidad_convocatorias),
-                          ServiciosProgramas(nueva_unidad_convocatorias))
+                          ServiciosProgramas(nueva_unidad_convocatorias),
+                          ServiciosAcademicos(nueva_unidad_academico), ServiciosDocentes(nueva_unidad_academico))
 
 
 def precalentar(componentes: Componentes) -> None:
