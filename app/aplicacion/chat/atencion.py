@@ -166,6 +166,12 @@ def recomendar_atencion_humana(s: "ServiciosChat", conversacion: Conversacion) -
     )
 
 
+def perfil_activo(s: "ServiciosChat", perfil: str | None) -> str | None:
+    """El perfil reconocido en un mensaje, solo si sigue activo: uno desactivado en el
+    panel ya no se ofrece ni se guarda en la conversación (etapa 5 del panel)."""
+    return perfil if perfil is not None and perfil in s.inscripcion.perfiles_activos() else None
+
+
 # --- Respuesta por tema --------------------------------------------------------------
 # Cada tema tiene una función con la misma forma. Para agregar un tema se agregan
 # sus ejemplos en temas.py y su función en RESPUESTAS_POR_TEMA, sin tocar el flujo.
@@ -222,7 +228,7 @@ def responder_descuentos(
     («soy egresado, ¿hay descuento?») o todos."""
     if pide_contado(texto):
         return no_disponible(ficha, "pago_inicial") or describir_descuentos(ficha, None, solo_contado=True)
-    perfil = perfil_consultado(texto) or conversacion.perfil
+    perfil = perfil_activo(s, perfil_consultado(texto)) or conversacion.perfil
     return no_disponible(ficha, "pago_inicial") or describir_descuentos(ficha, perfil)
 
 
@@ -396,7 +402,7 @@ def decidir(
     elif conversacion.pendiente == "perfil":
         temas_previos, _ = conversacion.resolver_pendiente()
         # La misma lista que se le mostró: depende del programa elegido.
-        perfil = elegir_perfil(texto, s.inscripcion.listar_perfiles(conversacion.convocatoria_id))
+        perfil = perfil_activo(s, elegir_perfil(texto, s.inscripcion.listar_perfiles(conversacion.convocatoria_id)))
         if perfil is not None:
             respondio_pregunta = True
             conversacion.perfil = perfil
@@ -408,7 +414,7 @@ def decidir(
         return [Parte("informacion_insuficiente", NUMERO_SIN_OPCIONES)], [], None
 
     # 2. Lo que el mensaje dice por sí solo: perfil y programa.
-    perfil_mencionado = detectar_perfil(texto)
+    perfil_mencionado = perfil_activo(s, detectar_perfil(texto))
     if perfil_mencionado:
         conversacion.perfil = perfil_mencionado
 

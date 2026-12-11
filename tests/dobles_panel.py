@@ -18,10 +18,17 @@ from app.aplicacion.errores import CorreoNoDisponible
 from app.aplicacion.panel.academico import ServiciosAcademicos, ServiciosDocentes
 from app.aplicacion.panel.acceso import Enlaces, ServiciosAcceso
 from app.aplicacion.panel.convocatorias import ServiciosConvocatorias, ServiciosProgramas
+from app.aplicacion.panel.inscripcion import (
+    ServiciosContactos,
+    ServiciosInscripcion,
+    ServiciosPerfiles,
+    ServiciosTitulacion,
+)
 from app.aplicacion.panel.pagos import ServiciosDescuentos, ServiciosMediosPago, ServiciosPlanes
 from app.aplicacion.panel.intentos import LimiteDeIntentos
 from app.aplicacion.panel.puertos import (
     Convocatoria,
+    ContactoGuardado,
     Cuenta,
     CuentaConClave,
     Docente,
@@ -30,16 +37,20 @@ from app.aplicacion.panel.puertos import (
     LugarDePrograma,
     MedioDePago,
     Modulo,
+    PasoGuardado,
     Perfil,
+    PerfilGuardado,
     Persona,
     Programa,
     ProgramaConResponsables,
+    RequisitoGuardado,
     Unidad,
 )
 from app.aplicacion.panel.usuarios import ServiciosUsuarios
 from app.dominio.convocatorias import DatosConvocatoria, DatosPrograma
 from app.dominio.docencia import DatosDocente, DatosModulo
 from app.dominio.pagos import CuentaBancaria, Descuento, PlanDePago
+from app.dominio.procedimientos import DatosContacto, DatosPaso, DatosPerfil, DatosRequisito
 from app.dominio.errores import NoEncontrado, ReglaIncumplida
 from app.dominio.seguridad import EnlaceGuardado, SesionGuardada, Usuario
 
@@ -122,8 +133,16 @@ class Estado:
     planes: dict[int, PlanDePago] = field(default_factory=dict)
     medios: dict[int, dict] = field(default_factory=dict)
     descuentos: dict[int, Descuento] = field(default_factory=dict)
-    perfiles: dict[int, tuple[str, bool]] = field(default_factory=lambda: {
-        1: ("Titulación vía diplomado", True), 2: ("Alumni UCB", True), 3: ("Profesional externo", False)})
+    perfiles: dict[int, dict] = field(default_factory=lambda: {
+        1: {"codigo": "titulacion_diplomado", "nombre": "Titulación vía diplomado", "orden": 1, "activo": True},
+        2: {"codigo": "alumni", "nombre": "Alumni UCB", "orden": 2, "activo": True},
+        3: {"codigo": "externo", "nombre": "Profesional externo", "orden": 3, "activo": False}})
+    # Etapa 5. paso → {alcance, datos: DatosPaso}; requisito → {tipo, datos}; contacto → DatosContacto.
+    pasos_inscripcion: dict[int, dict] = field(default_factory=dict)
+    pasos_titulacion: dict[int, dict] = field(default_factory=dict)
+    requisitos: dict[int, dict] = field(default_factory=dict)
+    contactos: dict[int, DatosContacto] = field(default_factory=dict)
+    temas_contacto: dict[int, str] = field(default_factory=lambda: {1: "Titulación", 2: "Administrativo"})
     asignaciones: set[tuple[int, int]] = field(default_factory=set)
     sesiones: dict[str, dict] = field(default_factory=dict)
     enlaces: dict[str, dict] = field(default_factory=dict)
@@ -455,8 +474,8 @@ class DescuentosEnMemoria:
 
     def _descuento(self, descuento_id) -> DescuentoGuardado:
         d = self.e.descuentos[descuento_id]
-        perfil, activo = self.e.perfiles[d.perfil_id] if d.perfil_id else (None, True)
-        return DescuentoGuardado(descuento_id, d, perfil, activo)
+        perfil = self.e.perfiles[d.perfil_id] if d.perfil_id else {"nombre": None, "activo": True}
+        return DescuentoGuardado(descuento_id, d, perfil["nombre"], perfil["activo"])
 
     def listar(self) -> list[DescuentoGuardado]:
         return [self._descuento(i) for i in sorted(self.e.descuentos)]
@@ -468,7 +487,7 @@ class DescuentosEnMemoria:
         return any(d.nombre.lower() == nombre.lower() and i != salvo_id for i, d in self.e.descuentos.items())
 
     def perfiles(self) -> list[Perfil]:
-        return [Perfil(i, nombre, activo) for i, (nombre, activo) in sorted(self.e.perfiles.items())]
+        return [Perfil(i, p["nombre"], p["activo"]) for i, p in sorted(self.e.perfiles.items(), key=lambda x: x[1]["orden"])]
 
     def crear(self, descuento) -> int:
         descuento_id = self.e.siguiente_id
@@ -481,6 +500,151 @@ class DescuentosEnMemoria:
 
     def eliminar(self, descuento_id) -> None:
         del self.e.descuentos[descuento_id]
+
+
+class PasosEnMemoria:
+    def __init__(self, pasos: dict[int, dict], estado: Estado):
+        self.pasos = pasos
+        self.e = estado
+
+    def listar(self, alcance) -> list[PasoGuardado]:
+        return sorted((PasoGuardado(i, p["alcance"], p["datos"]) for i, p in self.pasos.items()
+                       if p["alcance"] == alcance), key=lambda paso: paso.datos.orden)
+
+    def buscar(self, paso_id) -> PasoGuardado | None:
+        p = self.pasos.get(paso_id)
+        return PasoGuardado(paso_id, p["alcance"], p["datos"]) if p else None
+
+    def existe_orden(self, alcance, orden, salvo_id=None) -> bool:
+        return any(p["alcance"] == alcance and p["datos"].orden == orden and i != salvo_id
+                   for i, p in self.pasos.items())
+
+    def crear(self, alcance, datos) -> int:
+        if self.existe_orden(alcance, datos.orden):  # pasos_*_orden_unico
+            raise ReglaIncumplida("Orden repetido.")
+        paso_id = self.e.siguiente_id
+        self.e.siguiente_id += 1
+        self.pasos[paso_id] = {"alcance": alcance, "datos": datos}
+        return paso_id
+
+    def actualizar(self, paso_id, datos) -> None:
+        self.pasos[paso_id]["datos"] = datos
+
+    def eliminar(self, paso_id) -> None:
+        del self.pasos[paso_id]
+
+
+class RequisitosEnMemoria:
+    def __init__(self, estado: Estado):
+        self.e = estado
+
+    def listar(self, tipo_programa_id) -> list[RequisitoGuardado]:
+        return [RequisitoGuardado(i, r["tipo"], r["datos"]) for i, r in sorted(self.e.requisitos.items())
+                if r["tipo"] == tipo_programa_id]
+
+    def buscar(self, requisito_id) -> RequisitoGuardado | None:
+        r = self.e.requisitos.get(requisito_id)
+        return RequisitoGuardado(requisito_id, r["tipo"], r["datos"]) if r else None
+
+    def existe_documento(self, tipo_programa_id, documento, salvo_id=None) -> bool:
+        return any(r["tipo"] == tipo_programa_id and r["datos"].documento.lower() == documento.strip().lower()
+                   and i != salvo_id for i, r in self.e.requisitos.items())
+
+    def crear(self, tipo_programa_id, datos) -> int:
+        requisito_id = self.e.siguiente_id
+        self.e.siguiente_id += 1
+        self.e.requisitos[requisito_id] = {"tipo": tipo_programa_id, "datos": datos}
+        return requisito_id
+
+    def actualizar(self, requisito_id, datos) -> None:
+        self.e.requisitos[requisito_id]["datos"] = datos
+
+    def eliminar(self, requisito_id) -> None:
+        del self.e.requisitos[requisito_id]
+
+
+class PerfilesEnMemoria:
+    def __init__(self, estado: Estado):
+        self.e = estado
+
+    def _perfil(self, perfil_id) -> PerfilGuardado:
+        p = self.e.perfiles[perfil_id]
+        return PerfilGuardado(perfil_id, p["codigo"], DatosPerfil(p["nombre"], p.get("descripcion", "Descripción.")),
+                              p["orden"], p["activo"])
+
+    def listar(self) -> list[PerfilGuardado]:
+        return sorted((self._perfil(i) for i in self.e.perfiles), key=lambda p: p.orden)
+
+    def buscar(self, perfil_id) -> PerfilGuardado | None:
+        return self._perfil(perfil_id) if perfil_id in self.e.perfiles else None
+
+    def existe_nombre(self, nombre, salvo_id=None) -> bool:
+        return any(p["nombre"].lower() == nombre.strip().lower() and i != salvo_id for i, p in self.e.perfiles.items())
+
+    def existe_codigo(self, codigo) -> bool:
+        return any(p["codigo"] == codigo for p in self.e.perfiles.values())
+
+    def crear(self, codigo, datos) -> int:
+        perfil_id = self.e.siguiente_id
+        self.e.siguiente_id += 1
+        orden = max((p["orden"] for p in self.e.perfiles.values()), default=0) + 1
+        self.e.perfiles[perfil_id] = {"codigo": codigo, "nombre": datos.nombre, "descripcion": datos.descripcion,
+                                      "orden": orden, "activo": True}
+        return perfil_id
+
+    def actualizar(self, perfil_id, datos) -> None:
+        self.e.perfiles[perfil_id].update(nombre=datos.nombre, descripcion=datos.descripcion)
+
+    def activar(self, perfil_id, activo) -> None:
+        self.e.perfiles[perfil_id]["activo"] = activo
+
+    def intercambiar(self, perfil_id, otro_id) -> None:
+        a, b = self.e.perfiles[perfil_id], self.e.perfiles[otro_id]
+        a["orden"], b["orden"] = b["orden"], a["orden"]
+
+
+class ContactosEnMemoria:
+    def __init__(self, estado: Estado):
+        self.e = estado
+
+    def _contacto(self, contacto_id) -> ContactoGuardado:
+        datos = self.e.contactos[contacto_id]
+        return ContactoGuardado(contacto_id, datos, self.e.temas_contacto[datos.tipo_id])
+
+    def listar(self) -> list[ContactoGuardado]:
+        return sorted((self._contacto(i) for i in self.e.contactos), key=lambda c: (c.datos.tipo_id, c.id))
+
+    def buscar(self, contacto_id) -> ContactoGuardado | None:
+        return self._contacto(contacto_id) if contacto_id in self.e.contactos else None
+
+    def temas(self) -> list[tuple[int, str]]:
+        return sorted(self.e.temas_contacto.items())
+
+    def crear(self, datos) -> int:
+        contacto_id = self.e.siguiente_id
+        self.e.siguiente_id += 1
+        self.e.contactos[contacto_id] = datos
+        return contacto_id
+
+    def actualizar(self, contacto_id, datos) -> None:
+        self.e.contactos[contacto_id] = datos
+
+    def eliminar(self, contacto_id) -> None:
+        del self.e.contactos[contacto_id]
+
+
+class CatalogosEnMemoria:
+    def __init__(self, estado: Estado):
+        self.e = estado
+
+    def tipos_programa(self) -> list[tuple[int, str]]:
+        return sorted(self.e.tipos.items())
+
+    def tipo_diplomado(self) -> int | None:
+        return next((i for i, nombre in self.e.tipos.items() if nombre == "Diplomado"), None)
+
+    def carreras(self) -> list[tuple[int, str]]:
+        return [(i, c["nombre"]) for i, c in sorted(self.e.carreras.items())]
 
 
 class ModulosEnMemoria:
@@ -638,6 +802,12 @@ class UnidadEnMemoria:
         self.planes = PlanesEnMemoria(self._copia)
         self.medios = MediosEnMemoria(self._copia)
         self.descuentos = DescuentosEnMemoria(self._copia)
+        self.pasos_inscripcion = PasosEnMemoria(self._copia.pasos_inscripcion, self._copia)
+        self.pasos_titulacion = PasosEnMemoria(self._copia.pasos_titulacion, self._copia)
+        self.requisitos = RequisitosEnMemoria(self._copia)
+        self.perfiles = PerfilesEnMemoria(self._copia)
+        self.contactos = ContactosEnMemoria(self._copia)
+        self.catalogos = CatalogosEnMemoria(self._copia)
         return self
 
     def confirmar(self) -> None:
@@ -662,6 +832,10 @@ class Panel:
     planes: ServiciosPlanes
     medios_pago: ServiciosMediosPago
     descuentos: ServiciosDescuentos
+    inscripcion: ServiciosInscripcion
+    titulacion: ServiciosTitulacion
+    perfiles: ServiciosPerfiles
+    contactos: ServiciosContactos
 
     def aplicacion(self, cookies_seguras: bool = False) -> FastAPI:
         aplicacion = FastAPI()
@@ -669,6 +843,8 @@ class Panel:
                        convocatorias=self.convocatorias, programas=self.programas,
                        academicos=self.academicos, docentes=self.docentes,
                        planes=self.planes, medios_pago=self.medios_pago, descuentos=self.descuentos,
+                       inscripcion=self.inscripcion, titulacion=self.titulacion, perfiles=self.perfiles,
+                       contactos=self.contactos,
                        cookies_seguras=cookies_seguras)
         return aplicacion
 
@@ -686,6 +862,20 @@ class Panel:
     def agregar_descuento(self, nombre: str, porcentaje: str, perfil_id: int | None = None) -> int:
         return DescuentosEnMemoria(self.base.estado).crear(Descuento(nombre, Decimal(porcentaje), perfil_id))
 
+    def agregar_paso(self, orden: int, instruccion: str, tipo_id: int | None = None) -> int:
+        return PasosEnMemoria(self.base.estado.pasos_inscripcion, self.base.estado).crear(
+            tipo_id, DatosPaso(orden, instruccion))
+
+    def agregar_paso_titulacion(self, orden: int, instruccion: str, carrera_id: int = 1) -> int:
+        return PasosEnMemoria(self.base.estado.pasos_titulacion, self.base.estado).crear(
+            carrera_id, DatosPaso(orden, instruccion))
+
+    def agregar_requisito(self, documento: str, tipo_id: int | None = None, indispensable: bool = False) -> int:
+        return RequisitosEnMemoria(self.base.estado).crear(tipo_id, DatosRequisito(documento, None, None, indispensable))
+
+    def agregar_contacto(self, nombre: str, tema: int = 1) -> int:
+        return ContactosEnMemoria(self.base.estado).crear(DatosContacto(tema, nombre, None, "contacto@ucb.edu.bo"))
+
     def modulos(self, convocatoria_id: int) -> list[Modulo]:
         return ModulosEnMemoria(self.base.estado).listar(convocatoria_id)
 
@@ -701,4 +891,6 @@ def crear_panel() -> Panel:
     usuarios = ServiciosUsuarios(nueva_unidad, enlaces, reloj, frozenset({"ucb.edu.bo"}))
     return Panel(base, reloj, hashes, correo, acceso, usuarios, ServiciosConvocatorias(nueva_unidad),
                  ServiciosProgramas(nueva_unidad), ServiciosAcademicos(nueva_unidad), ServiciosDocentes(nueva_unidad),
-                 ServiciosPlanes(nueva_unidad), ServiciosMediosPago(nueva_unidad), ServiciosDescuentos(nueva_unidad))
+                 ServiciosPlanes(nueva_unidad), ServiciosMediosPago(nueva_unidad), ServiciosDescuentos(nueva_unidad),
+                 ServiciosInscripcion(nueva_unidad), ServiciosTitulacion(nueva_unidad), ServiciosPerfiles(nueva_unidad),
+                 ServiciosContactos(nueva_unidad))

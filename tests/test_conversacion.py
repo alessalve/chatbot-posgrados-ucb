@@ -120,12 +120,16 @@ class Registro:
 class Catalogo:
     def __init__(self, vigentes):
         self.vigentes = vigentes
+        self.desactivados: set[str] = set()  # perfiles desactivados en el panel
+
+    def perfiles_activos(self):
+        return {"titulacion_diplomado", "alumni", "externo", "corporativo", "personal_ucb"} - self.desactivados
 
     def listar_vigentes(self):
         return self.vigentes
 
     def listar_perfiles(self, convocatoria_id):
-        return PERFILES
+        return [p for p in PERFILES if p.codigo not in self.desactivados]
 
     def buscar_ficha(self, convocatoria_id):
         return next((ficha(v) for v in self.vigentes if v.id == convocatoria_id), None)
@@ -133,7 +137,7 @@ class Catalogo:
     def buscar_inscripcion(self, convocatoria_id):
         return DatosInscripcion(
             estado_oferta="inscripciones_abiertas",
-            perfiles=PERFILES,
+            perfiles=self.listar_perfiles(convocatoria_id),
             pasos=PASOS,
             pasos_titulacion=PASOS_TITULACION,
             planes=[PlanResumen("Regular", Decimal("1000.00"), "BOB")],
@@ -364,6 +368,17 @@ def test_perfil_dicho_en_el_mensaje_no_se_pregunta():
     assert r.estado == "respondida"
     assert "«Alumni UCB»" in r.respuesta
     assert "titulación" not in r.respuesta
+
+
+def test_un_perfil_desactivado_no_se_reconoce_aunque_se_escriba():
+    # Etapa 5 del panel: desactivado, el chat no lo guarda y pregunta con la lista vigente.
+    s = servicios()
+    s.inscripcion.desactivados.add("alumni")
+    r, _ = charlar(s, "Soy egresado de la UCB, ¿cómo me inscribo?", "Soy egresado")
+    assert r.estado == "aclaracion_requerida"
+    assert r.respuesta.startswith("Para indicarte los pasos, ¿cómo te vas a inscribir?")
+    assert "Alumni UCB" not in r.respuesta and "Profesional externo" in r.respuesta
+    assert s.registro.conversaciones["sesion-de-prueba"].perfil is None
 
 
 def test_otra_pregunta_en_lugar_del_perfil_se_atiende():

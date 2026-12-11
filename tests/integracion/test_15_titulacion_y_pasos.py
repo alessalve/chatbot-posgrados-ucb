@@ -58,13 +58,15 @@ def test_el_contacto_ya_no_guarda_interno_ni_orden(bd):
     assert columnas == {"id", "tipo_contacto_id", "nombre", "cargo", "correo", "telefono"}
 
 
-def test_la_aplicacion_solo_lee_los_contactos(bd):
+def test_la_aplicacion_gestiona_los_contactos_desde_la_migracion_28(bd):
+    # Hasta la 27 solo los leía (y la 27 le permitió borrarlos); la 28 le da crear y
+    # editar, para que el coordinador los gestione desde el panel (etapa 5).
     puede = bd.execute(
         "SELECT has_table_privilege('chatbot_aplicacion', 'contactos_institucionales', 'SELECT'), "
         "has_table_privilege('chatbot_aplicacion', 'contactos_institucionales', 'INSERT'), "
         "has_table_privilege('chatbot_aplicacion', 'contactos_institucionales', 'UPDATE')"
     ).fetchone()
-    assert puede == (True, False, False)
+    assert puede == (True, True, True)
 
 
 def _insertar_guia(bd, convocatoria_id=None, ruta="titulacion/guia.pdf", hash_="a" * 64):

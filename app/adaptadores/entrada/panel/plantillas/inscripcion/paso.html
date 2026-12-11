@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% from "componentes/formulario.html" import csrf_oculto, boton, campo, texto_largo %}
+{% from "componentes/dialogo.html" import abrir_dialogo, confirmar %}
+{% from "inscripcion/_marcadores.html" import leyenda %}
+{% block titulo %}{{ "Paso %d" % paso.datos.orden if paso else "Agregar paso" }} · {{ alcance }}{% endblock %}
+{% block contenido %}
+<p><a href="{{ volver }}">← {{ seccion }} · {{ alcance }}</a></p>
+<h1 class="h3 mb-3">{{ "Paso %d" % paso.datos.orden if paso else "Agregar paso" }}</h1>
+<p class="text-muted small">{{ seccion }} · {{ alcance }}</p>
+<form class="panel-formulario" method="post" action="{{ accion }}">
+  {{ csrf_oculto(csrf) }}
+  {% if not paso %}<input type="hidden" name="{{ oculto[0] }}" value="{{ oculto[1] }}">{% endif %}
+  {{ campo("orden", "Número de orden", tipo="number", valor=texto.orden, requerido=True, atributos={"min": 1, "max": 999},
+           ayuda="Ubica el paso en la lista. Los pasos de inscripción y los de titulación se intercalan por este número: con el mismo número va primero el de titulación.") }}
+  {{ texto_largo("instruccion", "Instrucción", texto.instruccion, filas=4,
+                 ayuda="Una acción por paso, como se la dirías a la persona; por ejemplo: Completa el formulario de inscripción: {formulario}") }}
+  {{ leyenda(marcadores) }}
+  {{ boton("Guardar cambios" if paso else "Agregar") }}
+</form>
+{% if paso %}
+<hr class="my-4">
+{{ abrir_dialogo("eliminar", "Eliminar paso") }}
+{{ confirmar("eliminar", "Eliminar el paso %d" % paso.datos.orden,
+             "El chat dejará de publicarlo. Los demás pasos conservan su número. No se puede deshacer.",
+             accion ~ "/eliminar", csrf) }}
+{% endif %}
+{% endblock %}

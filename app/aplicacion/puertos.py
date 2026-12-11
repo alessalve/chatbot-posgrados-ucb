@@ -49,6 +49,11 @@ class CatalogoInscripcion(Protocol):
 
     def buscar_titulacion(self) -> DatosTitulacion: ...
 
+    def perfiles_activos(self) -> set[str]:
+        """Códigos de los perfiles activos: uno desactivado en el panel no se reconoce
+        aunque la persona lo escriba."""
+        ...
+
 
 class CatalogoArchivos(Protocol):
     def buscar_archivo(self, archivo_id: int) -> tuple[str, str, str] | None:

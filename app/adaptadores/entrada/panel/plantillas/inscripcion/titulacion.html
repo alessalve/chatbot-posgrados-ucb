@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% from "inscripcion/_marcadores.html" import leyenda %}
+{% block titulo %}Titulación · {{ p.carrera }}{% endblock %}
+{% block contenido %}
+<h1 class="h3 mb-2">Titulación vía diplomado</h1>
+<p class="text-muted small">Cada carrera registra los pasos de quien se titula con un diplomado. El chat ofrece el perfil «Titulación vía diplomado»
+  solo en los diplomados de una carrera que tiene estos pasos. La guía de titulación se cargará con la sección de archivos.</p>
+
+<nav aria-label="Carrera" class="mb-4">
+  <ul class="nav nav-pills flex-wrap gap-1">
+    {% for id, nombre in p.carreras %}
+    <li class="nav-item"><a class="nav-link{% if p.carrera_id == id %} active" aria-current="page{% endif %}" href="/panel/titulacion?carrera={{ id }}">{{ nombre }}</a></li>
+    {% endfor %}
+  </ul>
+</nav>
+
+<section class="mb-5" aria-labelledby="titulo-pasos">
+  <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
+    <h2 class="h5 mb-0" id="titulo-pasos">Pasos de titulación · {{ p.carrera }}</h2>
+    <a class="btn btn-primary btn-sm" href="/panel/titulacion/pasos/nuevo?carrera={{ p.carrera_id }}">Agregar paso</a>
+  </div>
+  {% if p.pasos %}
+  <div class="table-responsive">
+  <table class="table align-middle">
+    <thead><tr><th scope="col">N.º</th><th scope="col">Instrucción</th><th></th></tr></thead>
+    <tbody>
+    {% for paso in p.pasos %}
+      <tr><td>{{ paso.datos.orden }}</td><td>{{ paso.datos.instruccion }}</td>
+        <td class="text-end"><a class="btn btn-sm btn-outline-primary" href="/panel/titulacion/pasos/{{ paso.id }}">Editar</a></td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}
+  <p class="alert alert-info small">{{ p.carrera }} no tiene pasos de titulación: el chat no ofrece la titulación vía diplomado en sus programas.</p>
+  {% endif %}
+  {{ leyenda(marcadores) }}
+</section>
+
+{% if p.pasos %}
+<section class="card" aria-labelledby="titulo-recorrido">
+  <div class="card-body">
+    <h2 class="h6 card-title" id="titulo-recorrido">Así lo publica el chat a quien se titula con un diplomado de {{ p.carrera }}</h2>
+    <p class="small text-muted">Pasos de inscripción y de titulación intercalados por su número. El chat completa los datos entre llaves al responder.</p>
+    <ol class="mb-0">
+      {% for r in p.recorrido %}
+      <li>{{ r.paso.datos.instruccion }} <span class="badge {{ 'text-bg-primary' if r.origen == 'titulación' else 'text-bg-secondary' }}">{{ r.origen }} · n.º {{ r.paso.datos.orden }}</span></li>
+      {% endfor %}
+    </ol>
+  </div>
+</section>
+{% endif %}
+{% endblock %}

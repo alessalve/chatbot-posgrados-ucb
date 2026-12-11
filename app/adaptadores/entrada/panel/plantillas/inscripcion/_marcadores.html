@@ -1,0 +1,12 @@
+{#- Qué datos completa el chat al publicar un paso. `marcadores`: {nombre: qué pone el chat}. -#}
+{% macro leyenda(marcadores) -%}
+<details class="small mb-3">
+  <summary>Datos que el chat completa solo</summary>
+  <p class="mb-1 mt-2">Escribe el dato entre llaves y el chat lo reemplaza al responder. Así, si cambia, no hay que corregir cada paso.</p>
+  <ul class="mb-0">
+    {% for nombre, significado in marcadores.items() %}
+    <li><code>{{ "{" ~ nombre ~ "}" }}</code>: {{ significado }}.</li>
+    {% endfor %}
+  </ul>
+</details>
+{%- endmacro %}

@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% from "componentes/formulario.html" import csrf_oculto %}
+{% block titulo %}Perfiles de postulante{% endblock %}
+{% block contenido %}
+<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+  <h1 class="h3 mb-0">Perfiles de postulante</h1>
+  <a class="btn btn-primary" href="/panel/perfiles/nuevo">Registrar perfil</a>
+</div>
+<p class="text-muted small">El chat pregunta con cuál se inscribe la persona y ofrece los perfiles activos en este orden. Un perfil no se borra:
+  se desactiva, porque las conversaciones, los interesados y las inscripciones guardan con cuál se registraron.</p>
+
+<div class="table-responsive">
+<table class="table align-middle">
+  <thead><tr><th scope="col"><span class="visually-hidden">Orden</span></th><th scope="col">Perfil</th><th scope="col">Estado</th><th></th></tr></thead>
+  <tbody>
+  {% for perfil in perfiles %}
+    <tr>
+      <td>
+        {#- Reordenar con botones (sin arrastrar): se puede usar con teclado y lector de pantalla. -#}
+        <div class="d-flex flex-column gap-1">
+          <form method="post" action="/panel/perfiles/{{ perfil.id }}/subir">{{ csrf_oculto(csrf) }}
+            <button class="btn btn-sm btn-outline-secondary" type="submit"{% if loop.first %} disabled{% endif %}
+                    aria-label="Subir «{{ perfil.datos.nombre }}»">↑</button></form>
+          <form method="post" action="/panel/perfiles/{{ perfil.id }}/bajar">{{ csrf_oculto(csrf) }}
+            <button class="btn btn-sm btn-outline-secondary" type="submit"{% if loop.last %} disabled{% endif %}
+                    aria-label="Bajar «{{ perfil.datos.nombre }}»">↓</button></form>
+        </div>
+      </td>
+      <td>{{ perfil.datos.nombre }}<br><span class="small text-muted">{{ perfil.datos.descripcion }}</span></td>
+      <td>{{ "Activo" if perfil.activo else "Desactivado" }}</td>
+      <td class="text-end">
+        <div class="d-flex gap-2 justify-content-end flex-wrap">
+          <a class="btn btn-sm btn-outline-primary" href="/panel/perfiles/{{ perfil.id }}">Editar</a>
+          <form method="post" action="/panel/perfiles/{{ perfil.id }}/activar">
+            {{ csrf_oculto(csrf) }}
+            <input type="hidden" name="activo" value="{{ '' if perfil.activo else 'si' }}">
+            <button class="btn btn-sm btn-outline-secondary" type="submit">{{ "Desactivar" if perfil.activo else "Activar" }}</button>
+          </form>
+        </div>
+      </td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endblock %}

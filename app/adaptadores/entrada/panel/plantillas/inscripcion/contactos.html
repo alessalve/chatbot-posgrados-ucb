@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block titulo %}Contactos institucionales{% endblock %}
+{% block contenido %}
+<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+  <h1 class="h3 mb-0">Contactos institucionales</h1>
+  <a class="btn btn-primary" href="/panel/contactos/nuevo">Registrar contacto</a>
+</div>
+<p class="text-muted small">Personas a quienes el chat deriva lo que no puede responder. Hoy el chat publica los de titulación, en el orden en que se registraron,
+  cuando alguien pregunta por la titulación. Los administrativos quedan registrados para cuando el chat los use.</p>
+
+{% for id, tema in temas %}
+<section class="mb-4" aria-labelledby="tema-{{ id }}">
+  <h2 class="h5" id="tema-{{ id }}">{{ tema }}</h2>
+  {% set del_tema = contactos | selectattr("datos.tipo_id", "equalto", id) | list %}
+  {% if del_tema %}
+  <div class="table-responsive">
+  <table class="table align-middle">
+    <thead><tr><th scope="col">Nombre</th><th scope="col">Correo</th><th scope="col">Teléfono</th><th></th></tr></thead>
+    <tbody>
+    {% for c in del_tema %}
+      <tr><td>{{ c.datos.nombre }}{% if c.datos.cargo %}<br><span class="small text-muted">{{ c.datos.cargo }}</span>{% endif %}</td>
+        <td>{{ c.datos.correo or "—" }}</td><td>{{ c.datos.telefono or "—" }}</td>
+        <td class="text-end"><a class="btn btn-sm btn-outline-primary" href="/panel/contactos/{{ c.id }}">Editar</a></td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}
+  <p class="text-muted">Sin contactos.</p>
+  {% endif %}
+</section>
+{% endfor %}
+{% endblock %}

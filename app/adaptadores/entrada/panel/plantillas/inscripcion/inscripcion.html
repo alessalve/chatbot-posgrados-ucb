@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% from "inscripcion/_marcadores.html" import leyenda %}
+{% block titulo %}Inscripción{% endblock %}
+{% block contenido %}
+<h1 class="h3 mb-2">Pasos y requisitos de inscripción</h1>
+<p class="text-muted small">Valen para todos los programas del tipo elegido. Si un tipo de programa tiene pasos (o requisitos) propios, el chat publica solo esos;
+  si no tiene, publica los de «Todos los tipos de programa».</p>
+
+<nav aria-label="Tipo de programa" class="mb-4">
+  <ul class="nav nav-pills flex-wrap gap-1">
+    <li class="nav-item"><a class="nav-link{% if p.tipo_id is none %} active" aria-current="page{% endif %}" href="/panel/inscripcion">Todos los tipos de programa</a></li>
+    {% for id, nombre in p.tipos %}
+    <li class="nav-item"><a class="nav-link{% if p.tipo_id == id %} active" aria-current="page{% endif %}" href="/panel/inscripcion?tipo={{ id }}">{{ nombre }}</a></li>
+    {% endfor %}
+  </ul>
+</nav>
+
+{% set consulta = "?tipo=%d" % p.tipo_id if p.tipo_id else "" %}
+<section class="mb-5" aria-labelledby="titulo-pasos">
+  <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
+    <h2 class="h5 mb-0" id="titulo-pasos">Pasos · {{ p.alcance }}</h2>
+    <a class="btn btn-primary btn-sm" href="/panel/inscripcion/pasos/nuevo{{ consulta }}">Agregar paso</a>
+  </div>
+  {% if p.usa_pasos_generales %}
+  <p class="alert alert-info small">{{ p.alcance }} no tiene pasos propios: el chat publica los de «Todos los tipos de programa». Si agregas uno aquí, dejará de usarlos.</p>
+  {% endif %}
+  <p class="small text-muted">El número de orden también ubica los pasos de titulación vía diplomado, que se intercalan con estos (ver Titulación).
+    Por eso no se renumeran al borrar uno.</p>
+  {% if p.pasos %}
+  <div class="table-responsive">
+  <table class="table align-middle">
+    <thead><tr><th scope="col">N.º</th><th scope="col">Instrucción</th><th></th></tr></thead>
+    <tbody>
+    {% for paso in p.pasos %}
+      <tr><td>{{ paso.datos.orden }}</td><td>{{ paso.datos.instruccion }}</td>
+        <td class="text-end"><a class="btn btn-sm btn-outline-primary" href="/panel/inscripcion/pasos/{{ paso.id }}">Editar</a></td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% elif not p.usa_pasos_generales %}
+  <p class="text-muted">No hay pasos: el chat no puede explicar cómo inscribirse.</p>
+  {% endif %}
+  {{ leyenda(marcadores) }}
+</section>
+
+<section aria-labelledby="titulo-requisitos">
+  <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
+    <h2 class="h5 mb-0" id="titulo-requisitos">Requisitos · {{ p.alcance }}</h2>
+    <a class="btn btn-primary btn-sm" href="/panel/inscripcion/requisitos/nuevo{{ consulta }}">Agregar requisito</a>
+  </div>
+  {% if p.usa_requisitos_generales %}
+  <p class="alert alert-info small">{{ p.alcance }} no tiene requisitos propios: el chat publica los de «Todos los tipos de programa». Si agregas uno aquí, dejará de usarlos.</p>
+  {% endif %}
+  <p class="small text-muted">Todos los documentos son obligatorios. Sin uno indispensable no se acepta la inscripción; los demás pueden entregarse después, dentro de su plazo si lo tienen.</p>
+  {% if p.requisitos %}
+  <div class="table-responsive">
+  <table class="table align-middle">
+    <thead><tr><th scope="col">Documento</th><th scope="col">Entrega</th><th></th></tr></thead>
+    <tbody>
+    {% for r in p.requisitos %}
+      <tr><td>{{ r.datos.documento }}{% if r.datos.detalle %}<br><span class="small text-muted">{{ r.datos.detalle }}</span>{% endif %}</td>
+        <td>{% if r.datos.indispensable %}Indispensable{% else %}Puede entregarse después{% if r.datos.plazo_entrega %} ({{ r.datos.plazo_entrega }}){% endif %}{% endif %}</td>
+        <td class="text-end"><a class="btn btn-sm btn-outline-primary" href="/panel/inscripcion/requisitos/{{ r.id }}">Editar</a></td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% elif not p.usa_requisitos_generales %}
+  <p class="text-muted">No hay requisitos registrados.</p>
+  {% endif %}
+</section>
+{% endblock %}

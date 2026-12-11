@@ -14,6 +14,7 @@ from typing import Protocol, Self
 from app.dominio.convocatorias import DatosConvocatoria, DatosPrograma
 from app.dominio.docencia import DatosDocente, DatosModulo
 from app.dominio.pagos import CuentaBancaria, Descuento, PlanDePago
+from app.dominio.procedimientos import DatosContacto, DatosPaso, DatosPerfil, DatosRequisito
 from app.dominio.oferta import EstadoOferta
 from app.dominio.seguridad import EnlaceGuardado, Finalidad, Rol, SesionGuardada, Usuario
 
@@ -476,3 +477,136 @@ class UnidadDeTrabajoPagos(UnidadDeTrabajo, Protocol):
 
 
 NuevaUnidadPagos = Callable[[], UnidadDeTrabajoPagos]
+
+
+# --- Inscripción, titulación, perfiles y contactos (etapa 5) ------------------------------------
+
+
+@dataclass(frozen=True)
+class PasoGuardado:
+    id: int
+    alcance: int | None  # inscripción: tipo de programa (None: los generales); titulación: carrera
+    datos: DatosPaso
+
+
+@dataclass(frozen=True)
+class RequisitoGuardado:
+    id: int
+    tipo_programa_id: int | None  # None: los generales
+    datos: DatosRequisito
+
+
+@dataclass(frozen=True)
+class PerfilGuardado:
+    id: int
+    codigo: str  # fijo: el chat reconoce algunos perfiles por su código
+    datos: DatosPerfil
+    orden: int
+    activo: bool
+
+
+@dataclass(frozen=True)
+class ContactoGuardado:
+    id: int
+    datos: DatosContacto
+    tema: str  # «Titulación», «Administrativo»
+
+
+class RepositorioPasos(Protocol):
+    """Los pasos de inscripción (alcance: tipo de programa) o de titulación (alcance: carrera)."""
+
+    def listar(self, alcance: int | None) -> list[PasoGuardado]:
+        """Por número de orden."""
+        ...
+
+    def buscar(self, paso_id: int) -> PasoGuardado | None: ...
+
+    def existe_orden(self, alcance: int | None, orden: int, salvo_id: int | None = None) -> bool: ...
+
+    def crear(self, alcance: int | None, datos: DatosPaso) -> int: ...
+
+    def actualizar(self, paso_id: int, datos: DatosPaso) -> None: ...
+
+    def eliminar(self, paso_id: int) -> None: ...
+
+
+class RepositorioRequisitos(Protocol):
+    def listar(self, tipo_programa_id: int | None) -> list[RequisitoGuardado]:
+        """En el orden en que se registraron: así los publica el chat."""
+        ...
+
+    def buscar(self, requisito_id: int) -> RequisitoGuardado | None: ...
+
+    def existe_documento(self, tipo_programa_id: int | None, documento: str, salvo_id: int | None = None) -> bool:
+        """Sin distinguir mayúsculas."""
+        ...
+
+    def crear(self, tipo_programa_id: int | None, datos: DatosRequisito) -> int: ...
+
+    def actualizar(self, requisito_id: int, datos: DatosRequisito) -> None: ...
+
+    def eliminar(self, requisito_id: int) -> None: ...
+
+
+class RepositorioPerfiles(Protocol):
+    def listar(self) -> list[PerfilGuardado]:
+        """Por orden: así los ofrece el chat."""
+        ...
+
+    def buscar(self, perfil_id: int) -> PerfilGuardado | None: ...
+
+    def existe_nombre(self, nombre: str, salvo_id: int | None = None) -> bool:
+        """Sin distinguir mayúsculas."""
+        ...
+
+    def existe_codigo(self, codigo: str) -> bool: ...
+
+    def crear(self, codigo: str, datos: DatosPerfil) -> int:
+        """Al final de la lista y activo."""
+        ...
+
+    def actualizar(self, perfil_id: int, datos: DatosPerfil) -> None: ...
+
+    def activar(self, perfil_id: int, activo: bool) -> None: ...
+
+    def intercambiar(self, perfil_id: int, otro_id: int) -> None:
+        """Intercambia el orden de dos perfiles."""
+        ...
+
+
+class RepositorioContactos(Protocol):
+    def listar(self) -> list[ContactoGuardado]:
+        """Por tema y en el orden en que se registraron: así los publica el chat."""
+        ...
+
+    def buscar(self, contacto_id: int) -> ContactoGuardado | None: ...
+
+    def temas(self) -> list[tuple[int, str]]: ...
+
+    def crear(self, datos: DatosContacto) -> int: ...
+
+    def actualizar(self, contacto_id: int, datos: DatosContacto) -> None: ...
+
+    def eliminar(self, contacto_id: int) -> None: ...
+
+
+class RepositorioCatalogosInscripcion(Protocol):
+    def tipos_programa(self) -> list[tuple[int, str]]: ...
+
+    def tipo_diplomado(self) -> int | None:
+        """El tipo de programa con el que se titula vía diplomado."""
+        ...
+
+    def carreras(self) -> list[tuple[int, str]]: ...
+
+
+class UnidadDeTrabajoInscripcion(UnidadDeTrabajo, Protocol):
+    pasos_inscripcion: RepositorioPasos
+    pasos_titulacion: RepositorioPasos
+    requisitos: RepositorioRequisitos
+    perfiles: RepositorioPerfiles
+    contactos: RepositorioContactos
+    catalogos: RepositorioCatalogosInscripcion
+
+
+NuevaUnidadInscripcion = Callable[[], UnidadDeTrabajoInscripcion]

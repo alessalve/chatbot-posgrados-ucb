@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% from "componentes/formulario.html" import csrf_oculto, boton, campo, seleccion %}
+{% from "componentes/dialogo.html" import abrir_dialogo, confirmar %}
+{% block titulo %}{{ contacto.datos.nombre if contacto else "Registrar contacto" }}{% endblock %}
+{% block contenido %}
+<p><a href="/panel/contactos">← Contactos institucionales</a></p>
+<h1 class="h3 mb-3">{{ contacto.datos.nombre if contacto else "Registrar contacto" }}</h1>
+<form class="panel-formulario" method="post" action="{{ '/panel/contactos/%d' % contacto.id if contacto else '/panel/contactos' }}">
+  {{ csrf_oculto(csrf) }}
+  {{ seleccion("tema", "Tema", temas, valor=texto.tema) }}
+  {{ campo("nombre", "Nombre", valor=texto.nombre, requerido=True) }}
+  {{ campo("cargo", "Cargo (opcional)", valor=texto.cargo, ayuda="Por ejemplo: Responsable de Registros Académicos") }}
+  {{ campo("correo", "Correo", tipo="email", valor=texto.correo, autocompletar="off") }}
+  {{ campo("telefono", "Teléfono", tipo="tel", valor=texto.telefono, autocompletar="off",
+           ayuda="Al menos un correo o un teléfono. Celular de Bolivia (8 dígitos) o con + y el código de país.") }}
+  {{ boton("Guardar cambios" if contacto else "Registrar") }}
+</form>
+{% if contacto %}
+<hr class="my-4">
+{{ abrir_dialogo("eliminar", "Eliminar contacto") }}
+{{ confirmar("eliminar", "Eliminar «" ~ contacto.datos.nombre ~ "»",
+             "El chat dejará de darlo para consultar. No se puede deshacer.",
+             "/panel/contactos/%d/eliminar" % contacto.id, csrf) }}
+{% endif %}
+{% endblock %}

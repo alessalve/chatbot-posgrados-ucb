@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% from "componentes/formulario.html" import csrf_oculto, boton, campo %}
+{% block titulo %}{{ perfil.datos.nombre if perfil else "Registrar perfil" }}{% endblock %}
+{% block contenido %}
+<p><a href="/panel/perfiles">← Perfiles de postulante</a></p>
+<h1 class="h3 mb-3">{{ perfil.datos.nombre if perfil else "Registrar perfil" }}</h1>
+{% if perfil and not perfil.activo %}
+<p class="alert alert-info small">Este perfil está desactivado: el chat no lo ofrece. Se activa desde la lista de perfiles.</p>
+{% endif %}
+<form class="panel-formulario" method="post" action="{{ '/panel/perfiles/%d' % perfil.id if perfil else '/panel/perfiles' }}">
+  {{ csrf_oculto(csrf) }}
+  {{ campo("nombre", "Nombre", valor=texto.nombre, requerido=True,
+           ayuda="Así lo ve la persona en la lista del chat; por ejemplo: Alumni UCB") }}
+  {{ campo("descripcion", "A quién corresponde", valor=texto.descripcion, requerido=True,
+           ayuda="Por ejemplo: Egresado de la Universidad Católica Boliviana.") }}
+  {% if not perfil %}
+  <p class="small text-muted">El chat lo ofrece al final de la lista; luego puedes moverlo. Lo reconoce cuando la persona escribe su nombre o lo elige por número.</p>
+  {% endif %}
+  {{ boton("Guardar cambios" if perfil else "Registrar") }}
+</form>
+{% endblock %}

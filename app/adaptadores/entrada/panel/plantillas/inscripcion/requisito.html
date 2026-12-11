@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% from "componentes/formulario.html" import csrf_oculto, boton, campo, texto_largo %}
+{% from "componentes/dialogo.html" import abrir_dialogo, confirmar %}
+{% block titulo %}{{ requisito.datos.documento if requisito else "Agregar requisito" }}{% endblock %}
+{% block contenido %}
+<p><a href="{{ volver }}">← Requisitos · {{ alcance }}</a></p>
+<h1 class="h3 mb-3">{{ requisito.datos.documento if requisito else "Agregar requisito" }}</h1>
+<p class="text-muted small">Requisitos de inscripción · {{ alcance }}</p>
+<form class="panel-formulario" method="post" action="{{ '/panel/inscripcion/requisitos/%d' % requisito.id if requisito else '/panel/inscripcion/requisitos' }}">
+  {{ csrf_oculto(csrf) }}
+  {% if not requisito %}<input type="hidden" name="tipo" value="{{ tipo_id }}">{% endif %}
+  {{ campo("documento", "Documento", valor=texto.documento, requerido=True, ayuda="Por ejemplo: Documento de identidad") }}
+  {{ campo("detalle", "Detalle (opcional)", valor=texto.detalle, ayuda="Por ejemplo: Escaneado en formato PDF") }}
+  <div class="form-check mb-3">
+    <input class="form-check-input" type="checkbox" name="indispensable" value="si" id="campo-indispensable"
+           aria-describedby="ayuda-indispensable"{% if texto.indispensable == "si" %} checked{% endif %}>
+    <label class="form-check-label" for="campo-indispensable">Indispensable</label>
+    <div class="form-text" id="ayuda-indispensable">Sin este documento no se acepta la inscripción. Un documento indispensable no lleva plazo.</div>
+  </div>
+  {{ campo("plazo_entrega", "Plazo de entrega (opcional)", valor=texto.plazo_entrega,
+           ayuda="Solo si no es indispensable; por ejemplo: hasta el inicio de clases") }}
+  {{ boton("Guardar cambios" if requisito else "Agregar") }}
+</form>
+{% if requisito %}
+<hr class="my-4">
+{{ abrir_dialogo("eliminar", "Eliminar requisito") }}
+{{ confirmar("eliminar", "Eliminar «" ~ requisito.datos.documento ~ "»",
+             "El chat dejará de pedirlo. No se puede deshacer.",
+             "/panel/inscripcion/requisitos/%d/eliminar" % requisito.id, csrf) }}
+{% endif %}
+{% endblock %}

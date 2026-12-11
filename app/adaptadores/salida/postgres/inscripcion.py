@@ -52,6 +52,11 @@ class InscripcionPostgres:
                     (PERFIL_TITULACION, convocatoria_id),
                 ).fetchall()
 
+    def perfiles_activos(self) -> set[str]:
+        with self.conectar() as conexion:
+            return {codigo for (codigo,) in conexion.execute(
+                "SELECT codigo FROM perfiles_postulante WHERE activo").fetchall()}
+
     def buscar_inscripcion(self, convocatoria_id: int) -> DatosInscripcion | None:
         with self.conectar() as conexion:
             # Los enlaces de inscripción y de las normas son institucionales: la
