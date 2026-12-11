@@ -9,6 +9,7 @@ import copy
 import re
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 
 from fastapi import FastAPI
 
@@ -17,15 +18,19 @@ from app.aplicacion.errores import CorreoNoDisponible
 from app.aplicacion.panel.academico import ServiciosAcademicos, ServiciosDocentes
 from app.aplicacion.panel.acceso import Enlaces, ServiciosAcceso
 from app.aplicacion.panel.convocatorias import ServiciosConvocatorias, ServiciosProgramas
+from app.aplicacion.panel.pagos import ServiciosDescuentos, ServiciosMediosPago, ServiciosPlanes
 from app.aplicacion.panel.intentos import LimiteDeIntentos
 from app.aplicacion.panel.puertos import (
     Convocatoria,
     Cuenta,
     CuentaConClave,
     Docente,
+    DescuentoGuardado,
     FilaConvocatoria,
     LugarDePrograma,
+    MedioDePago,
     Modulo,
+    Perfil,
     Persona,
     Programa,
     ProgramaConResponsables,
@@ -34,6 +39,7 @@ from app.aplicacion.panel.puertos import (
 from app.aplicacion.panel.usuarios import ServiciosUsuarios
 from app.dominio.convocatorias import DatosConvocatoria, DatosPrograma
 from app.dominio.docencia import DatosDocente, DatosModulo
+from app.dominio.pagos import CuentaBancaria, Descuento, PlanDePago
 from app.dominio.errores import NoEncontrado, ReglaIncumplida
 from app.dominio.seguridad import EnlaceGuardado, SesionGuardada, Usuario
 
@@ -112,6 +118,12 @@ class Estado:
     docentes: dict[int, DatosDocente] = field(default_factory=dict)
     tipos_contenido: dict[int, str] = field(default_factory=lambda: {
         1: "Módulo", 2: "Diplomado", 3: "Trabajo final"})
+    # Etapa 4. convocatoria → PlanDePago; medio → {tipo, cuenta, habilitado}; descuento → Descuento.
+    planes: dict[int, PlanDePago] = field(default_factory=dict)
+    medios: dict[int, dict] = field(default_factory=dict)
+    descuentos: dict[int, Descuento] = field(default_factory=dict)
+    perfiles: dict[int, tuple[str, bool]] = field(default_factory=lambda: {
+        1: ("Titulación vía diplomado", True), 2: ("Alumni UCB", True), 3: ("Profesional externo", False)})
     asignaciones: set[tuple[int, int]] = field(default_factory=set)
     sesiones: dict[str, dict] = field(default_factory=dict)
     enlaces: dict[str, dict] = field(default_factory=dict)
@@ -307,8 +319,10 @@ class ConvocatoriasEnMemoria:
         """Atajo de las pruebas para preparar datos."""
         convocatoria_id = self._nuevo_id()
         self.e.convocatorias[convocatoria_id] = {
-            "programa": programa_id, "estado": estado, "revision": 1, "datos": datos, "plan": plan,
+            "programa": programa_id, "estado": estado, "revision": 1, "datos": datos,
             "intereses": intereses, "inscripciones": 0}
+        if plan:
+            self.e.planes[convocatoria_id] = PLAN_DE_PRUEBA
         for n in range(1, modulos + 1):
             self.e.modulos[self._nuevo_id()] = {
                 "convocatoria": convocatoria_id, "orden": n,
@@ -332,7 +346,8 @@ class ConvocatoriasEnMemoria:
         if c is None:
             return None
         return Convocatoria(convocatoria_id, c["programa"], self.e.nombres_programa[c["programa"]], "Diplomado",
-                            c["estado"], c["revision"], c["datos"], c["plan"], len(self._modulos_de(convocatoria_id)),
+                            c["estado"], c["revision"], c["datos"], convocatoria_id in self.e.planes,
+                            len(self._modulos_de(convocatoria_id)),
                             c["intereses"], c["inscripciones"])
 
     def existe_version(self, programa_id, numero_version, salvo_id=None) -> bool:
@@ -368,7 +383,9 @@ class ConvocatoriasEnMemoria:
     def duplicar(self, convocatoria_id, numero_version) -> int:
         o = self.e.convocatorias[convocatoria_id]
         datos = replace(o["datos"], numero_version=numero_version, fecha_inicio=None, fecha_fin=None)
-        nueva = self.agregar(o["programa"], datos, plan=o["plan"])
+        nueva = self.agregar(o["programa"], datos)
+        if convocatoria_id in self.e.planes:
+            self.e.planes[nueva] = self.e.planes[convocatoria_id]
         for _, m in self._modulos_de(convocatoria_id):  # con sus docentes, emparejados por orden
             self.e.modulos[self._nuevo_id()] = {**m, "convocatoria": nueva}
         return nueva
@@ -379,6 +396,91 @@ class ConvocatoriasEnMemoria:
         del self.e.convocatorias[convocatoria_id]
         for modulo_id, _ in self._modulos_de(convocatoria_id):  # ON DELETE CASCADE
             del self.e.modulos[modulo_id]
+        self.e.planes.pop(convocatoria_id, None)
+
+
+# Como el plan real de la V5: Bs 4.300 = 1.000 + 4 × 825.
+PLAN_DE_PRUEBA = PlanDePago(Decimal("4300.00"), "Regular", "BOB", Decimal("1000.00"), 4, Decimal("825.00"), True)
+
+
+class PlanesEnMemoria:
+    def __init__(self, estado: Estado):
+        self.e = estado
+
+    def buscar(self, convocatoria_id) -> PlanDePago | None:
+        return self.e.planes.get(convocatoria_id)
+
+    def guardar(self, convocatoria_id, plan) -> None:
+        if plan.en_cuotas and plan.pago_inicial + plan.cantidad_cuotas * plan.monto_cuota != plan.monto_total:
+            raise ReglaIncumplida("CHECK planes_pago_total_cuadra")  # la última barrera de la base
+        self.e.planes[convocatoria_id] = plan
+
+    def eliminar(self, convocatoria_id) -> None:
+        self.e.planes.pop(convocatoria_id, None)
+
+
+class MediosEnMemoria:
+    def __init__(self, estado: Estado):
+        self.e = estado
+
+    def _medio(self, medio_id) -> MedioDePago:
+        m = self.e.medios[medio_id]
+        return MedioDePago(medio_id, m["tipo"], m["cuenta"], m["habilitado"])
+
+    def listar(self) -> list[MedioDePago]:
+        return [self._medio(i) for i in sorted(self.e.medios)]
+
+    def buscar(self, medio_id) -> MedioDePago | None:
+        return self._medio(medio_id) if medio_id in self.e.medios else None
+
+    def crear_cuenta(self, cuenta) -> int:
+        medio_id = self.e.siguiente_id
+        self.e.siguiente_id += 1
+        self.e.medios[medio_id] = {"tipo": "cuenta_bancaria", "cuenta": cuenta, "habilitado": True}
+        return medio_id
+
+    def actualizar_cuenta(self, medio_id, cuenta) -> None:
+        self.e.medios[medio_id]["cuenta"] = cuenta
+
+    def habilitar(self, medio_id, habilitado) -> None:
+        self.e.medios[medio_id]["habilitado"] = habilitado
+
+    def eliminar(self, medio_id) -> None:
+        del self.e.medios[medio_id]
+
+
+class DescuentosEnMemoria:
+    def __init__(self, estado: Estado):
+        self.e = estado
+
+    def _descuento(self, descuento_id) -> DescuentoGuardado:
+        d = self.e.descuentos[descuento_id]
+        perfil, activo = self.e.perfiles[d.perfil_id] if d.perfil_id else (None, True)
+        return DescuentoGuardado(descuento_id, d, perfil, activo)
+
+    def listar(self) -> list[DescuentoGuardado]:
+        return [self._descuento(i) for i in sorted(self.e.descuentos)]
+
+    def buscar(self, descuento_id) -> DescuentoGuardado | None:
+        return self._descuento(descuento_id) if descuento_id in self.e.descuentos else None
+
+    def existe_nombre(self, nombre, salvo_id=None) -> bool:
+        return any(d.nombre.lower() == nombre.lower() and i != salvo_id for i, d in self.e.descuentos.items())
+
+    def perfiles(self) -> list[Perfil]:
+        return [Perfil(i, nombre, activo) for i, (nombre, activo) in sorted(self.e.perfiles.items())]
+
+    def crear(self, descuento) -> int:
+        descuento_id = self.e.siguiente_id
+        self.e.siguiente_id += 1
+        self.e.descuentos[descuento_id] = descuento
+        return descuento_id
+
+    def actualizar(self, descuento_id, descuento) -> None:
+        self.e.descuentos[descuento_id] = descuento
+
+    def eliminar(self, descuento_id) -> None:
+        del self.e.descuentos[descuento_id]
 
 
 class ModulosEnMemoria:
@@ -533,6 +635,9 @@ class UnidadEnMemoria:
         self.programas = ProgramasEnMemoria(self._copia)
         self.modulos = ModulosEnMemoria(self._copia)
         self.docentes = DocentesEnMemoria(self._copia)
+        self.planes = PlanesEnMemoria(self._copia)
+        self.medios = MediosEnMemoria(self._copia)
+        self.descuentos = DescuentosEnMemoria(self._copia)
         return self
 
     def confirmar(self) -> None:
@@ -554,12 +659,16 @@ class Panel:
     programas: ServiciosProgramas
     academicos: ServiciosAcademicos
     docentes: ServiciosDocentes
+    planes: ServiciosPlanes
+    medios_pago: ServiciosMediosPago
+    descuentos: ServiciosDescuentos
 
     def aplicacion(self, cookies_seguras: bool = False) -> FastAPI:
         aplicacion = FastAPI()
         instalar_panel(aplicacion, acceso=self.acceso, usuarios=self.usuarios,
                        convocatorias=self.convocatorias, programas=self.programas,
                        academicos=self.academicos, docentes=self.docentes,
+                       planes=self.planes, medios_pago=self.medios_pago, descuentos=self.descuentos,
                        cookies_seguras=cookies_seguras)
         return aplicacion
 
@@ -569,6 +678,13 @@ class Panel:
 
     def agregar_docente(self, nombre: str, grado: str | None = None) -> int:
         return DocentesEnMemoria(self.base.estado).crear(DatosDocente(nombre, grado))
+
+    def agregar_cuenta(self, banco: str = "Banco de Prueba") -> int:
+        return MediosEnMemoria(self.base.estado).crear_cuenta(
+            CuentaBancaria(banco, "Corriente", "1000000099", "Universidad de Prueba"))
+
+    def agregar_descuento(self, nombre: str, porcentaje: str, perfil_id: int | None = None) -> int:
+        return DescuentosEnMemoria(self.base.estado).crear(Descuento(nombre, Decimal(porcentaje), perfil_id))
 
     def modulos(self, convocatoria_id: int) -> list[Modulo]:
         return ModulosEnMemoria(self.base.estado).listar(convocatoria_id)
@@ -584,4 +700,5 @@ def crear_panel() -> Panel:
                              LimiteDeIntentos(reloj, 3, ventana))
     usuarios = ServiciosUsuarios(nueva_unidad, enlaces, reloj, frozenset({"ucb.edu.bo"}))
     return Panel(base, reloj, hashes, correo, acceso, usuarios, ServiciosConvocatorias(nueva_unidad),
-                 ServiciosProgramas(nueva_unidad), ServiciosAcademicos(nueva_unidad), ServiciosDocentes(nueva_unidad))
+                 ServiciosProgramas(nueva_unidad), ServiciosAcademicos(nueva_unidad), ServiciosDocentes(nueva_unidad),
+                 ServiciosPlanes(nueva_unidad), ServiciosMediosPago(nueva_unidad), ServiciosDescuentos(nueva_unidad))

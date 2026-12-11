@@ -37,6 +37,8 @@ MENU = (
     OpcionMenu("Inicio", "/panel/inicio"),
     OpcionMenu("Convocatorias", "/panel/convocatorias", "editar_programa"),
     OpcionMenu("Docentes", "/panel/docentes", "editar_programa"),
+    OpcionMenu("Medios de pago", "/panel/medios-pago", "gestionar_configuracion"),
+    OpcionMenu("Descuentos", "/panel/descuentos", "gestionar_configuracion"),
     OpcionMenu("Asignaciones", "/panel/asignaciones", "gestionar_asignaciones"),
     OpcionMenu("Usuarios", "/panel/usuarios", "gestionar_usuarios"),
 )

@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% from "componentes/formulario.html" import csrf_oculto, boton, campo, seleccion %}
+{% block titulo %}{{ "Editar cuenta" if medio else "Registrar cuenta" }}{% endblock %}
+{% block contenido %}
+<p><a href="/panel/medios-pago">← Medios de pago</a></p>
+<h1 class="h3 mb-3">{{ "Editar cuenta" if medio else "Registrar cuenta" }}</h1>
+<form class="panel-formulario" method="post" action="{{ '/panel/medios-pago/%d' % medio.id if medio else '/panel/medios-pago' }}">
+  {{ csrf_oculto(csrf) }}
+  {{ campo("banco", "Banco", valor=texto.banco, requerido=True, ayuda="Por ejemplo: Banco BISA") }}
+  {{ seleccion("tipo_cuenta", "Tipo de cuenta", tipos_cuenta, valor=texto.tipo_cuenta, vacia="Elige el tipo") }}
+  {{ campo("numero_cuenta", "Número de cuenta", valor=texto.numero_cuenta, requerido=True, atributos={"inputmode": "numeric"}) }}
+  {{ campo("titular", "Titular", valor=texto.titular, requerido=True, ayuda="A nombre de quién está la cuenta.") }}
+  {{ campo("nit", "NIT (opcional)", valor=texto.nit, atributos={"inputmode": "numeric"}) }}
+  {{ boton("Guardar cambios" if medio else "Registrar") }}
+</form>
+{% endblock %}

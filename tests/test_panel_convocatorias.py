@@ -155,7 +155,7 @@ def test_publicar_exige_su_permiso(panel):
 def test_duplicar_copia_contenido_y_plan_pero_no_fechas_ni_estado(panel):
     v6, numero = panel.convocatorias.duplicar(panel.ana, panel.v5)
     copia = estado_de(panel, v6)
-    assert numero == 6 and copia["estado"] == "borrador" and copia["plan"] and len(panel.modulos(v6)) == 6
+    assert numero == 6 and copia["estado"] == "borrador" and v6 in panel.base.estado.planes and len(panel.modulos(v6)) == 6
     assert (copia["datos"].fecha_inicio, copia["datos"].fecha_fin) == (None, None)
     assert copia["datos"].objetivo == COMPLETA.objetivo and copia["intereses"] == 0
 

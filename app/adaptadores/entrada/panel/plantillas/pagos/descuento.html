@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% from "componentes/formulario.html" import csrf_oculto, boton, campo, seleccion, texto_largo %}
+{% from "componentes/dialogo.html" import abrir_dialogo, confirmar %}
+{% block titulo %}{{ descuento.datos.nombre if descuento else "Registrar descuento" }}{% endblock %}
+{% block contenido %}
+<p><a href="/panel/descuentos">← Descuentos</a></p>
+<h1 class="h3 mb-3">{{ descuento.datos.nombre if descuento else "Registrar descuento" }}</h1>
+<form class="panel-formulario" method="post" action="{{ '/panel/descuentos/%d' % descuento.id if descuento else '/panel/descuentos' }}">
+  {{ csrf_oculto(csrf) }}
+  {{ campo("nombre", "Nombre", valor=texto.nombre, requerido=True, ayuda="Por ejemplo: Descuento exalumno") }}
+  {{ campo("porcentaje", "Porcentaje", valor=texto.porcentaje, requerido=True, atributos={"inputmode": "decimal"},
+           ayuda="Mayor que 0 y como máximo 100; por ejemplo 10 o 12,5.") }}
+  {{ seleccion("perfil", "Para quién", opciones_perfil, valor=texto.perfil, vacia="Todas las personas") }}
+  {{ texto_largo("descripcion", "Condiciones (opcional)", texto.descripcion, filas=3,
+                 ayuda="El chat las agrega después del porcentaje; por ejemplo: Se puede sumar al descuento del pago al contado.") }}
+  {{ boton("Guardar cambios" if descuento else "Registrar") }}
+</form>
+{% if descuento %}
+<hr class="my-4">
+{{ abrir_dialogo("eliminar", "Eliminar descuento") }}
+{{ confirmar("eliminar", "Eliminar «" ~ descuento.datos.nombre ~ "»",
+             "El chat dejará de informarlo. No se puede deshacer.",
+             "/panel/descuentos/%d/eliminar" % descuento.id, csrf) }}
+{% endif %}
+{% endblock %}

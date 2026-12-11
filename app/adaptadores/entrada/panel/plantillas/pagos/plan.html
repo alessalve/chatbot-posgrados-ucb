@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% from "componentes/formulario.html" import csrf_oculto, boton, campo, seleccion, texto_largo %}
+{% from "componentes/dialogo.html" import abrir_dialogo, confirmar %}
+{% block titulo %}Plan de pago · {{ c.programa }} · versión {{ c.datos.numero_version }}{% endblock %}
+{% block contenido %}
+<p><a href="/panel/convocatorias/{{ c.id }}">← {{ c.programa }} · versión {{ c.datos.numero_version }}</a></p>
+<h1 class="h3 mb-1">Plan de pago</h1>
+<p class="text-muted">{{ c.programa }} · versión {{ c.datos.numero_version }} ·
+  <span class="badge panel-estado-{{ c.estado }}">{{ estados[c.estado] }}</span></p>
+
+{% if plan %}
+<div class="card mb-4"><div class="card-body">
+  <h2 class="h6">Así lo publica el chat</h2>
+  <p class="mb-0">{{ plan.nombre }}: {{ mostrar_importe(plan.monto_total, plan.moneda) }} en total
+  {%- if plan.en_cuotas %}, con un pago inicial de {{ mostrar_importe(plan.pago_inicial, plan.moneda) }}
+  y {{ plan.cantidad_cuotas }} cuotas de {{ mostrar_importe(plan.monto_cuota, plan.moneda) }}{% endif %}.</p>
+</div></div>
+{% else %}
+<p class="text-muted">Todavía no tiene plan de pago. Para abrir inscripciones hace falta uno.</p>
+{% endif %}
+
+<form class="panel-formulario" method="post" action="/panel/convocatorias/{{ c.id }}/plan">
+  {{ csrf_oculto(csrf) }}
+  {{ campo("nombre", "Nombre del plan", valor=texto.nombre, ayuda="Por ejemplo: Regular o Al crédito") }}
+  {{ seleccion("moneda", "Moneda", monedas, valor=texto.moneda) }}
+  {{ campo("monto_total", "Monto total", valor=texto.monto_total, requerido=True,
+           atributos={"inputmode": "decimal"}, ayuda="Por ejemplo: 4300 o 4.300,50") }}
+
+  <fieldset class="mb-3">
+    <legend class="form-label fs-6">Forma de pago</legend>
+    <div class="form-check">
+      <input class="form-check-input" type="radio" name="forma" value="total" id="forma-total"{% if texto.forma == "total" %} checked{% endif %}>
+      <label class="form-check-label" for="forma-total">Solo el total (el chat no menciona cuotas)</label>
+    </div>
+    <div class="form-check">
+      <input class="form-check-input" type="radio" name="forma" value="cuotas" id="forma-cuotas"{% if texto.forma != "total" %} checked{% endif %}>
+      <label class="form-check-label" for="forma-cuotas">Pago inicial más cuotas iguales</label>
+    </div>
+  </fieldset>
+
+  <fieldset class="border rounded p-3 mb-3">
+    <legend class="float-none w-auto px-1 fs-6 mb-0">Si es en cuotas</legend>
+    <p class="small text-muted">El total debe ser igual al pago inicial más las cuotas: el chat publica estos montos tal cual, sin calcular nada.</p>
+    {{ campo("pago_inicial", "Pago inicial", valor=texto.pago_inicial, atributos={"inputmode": "decimal"},
+             ayuda="Puede ser 0 si no hay pago inicial.") }}
+    {{ campo("cantidad_cuotas", "Cantidad de cuotas", tipo="number", valor=texto.cantidad_cuotas,
+             atributos={"min": 1, "max": 60}) }}
+    {{ campo("monto_cuota", "Monto de cada cuota", valor=texto.monto_cuota, atributos={"inputmode": "decimal"}) }}
+    <div class="form-check">
+      <input class="form-check-input" type="checkbox" name="requiere_pago_inicial" value="si" id="campo-requiere"
+             {%- if texto.requiere_pago_inicial == "si" %} checked{% endif %}>
+      <label class="form-check-label" for="campo-requiere">El pago inicial se exige para inscribirse</label>
+    </div>
+  </fieldset>
+
+  {{ texto_largo("condiciones", "Condiciones (opcional)", texto.condiciones, filas=3) }}
+  {{ boton("Guardar plan") }}
+</form>
+
+{% if plan %}
+<hr class="my-4">
+{{ abrir_dialogo("eliminar-plan", "Eliminar el plan de pago") }}
+{{ confirmar("eliminar-plan", "Eliminar el plan de pago",
+             "El chat dejará de informar el costo de esta convocatoria. No se puede deshacer.",
+             "/panel/convocatorias/%d/plan/eliminar" % c.id, csrf) }}
+{% endif %}
+{% endblock %}

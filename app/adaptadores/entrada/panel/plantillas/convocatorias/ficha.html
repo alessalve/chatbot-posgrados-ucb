@@ -47,8 +47,12 @@
 </section>
 
 {#- --- Secciones ------------------------------------------------------------------------- -#}
-<p><a class="btn btn-outline-primary" href="/panel/convocatorias/{{ c.id }}/contenido">Contenido académico
-  ({{ c.cantidad_modulos }} {{ "módulo" if c.cantidad_modulos == 1 else "módulos" }})</a></p>
+<p class="d-flex flex-wrap gap-2">
+  <a class="btn btn-outline-primary" href="/panel/convocatorias/{{ c.id }}/contenido">Contenido académico
+    ({{ c.cantidad_modulos }} {{ "módulo" if c.cantidad_modulos == 1 else "módulos" }})</a>
+  <a class="btn btn-outline-primary" href="/panel/convocatorias/{{ c.id }}/plan">Plan de pago
+    ({{ "registrado" if c.tiene_plan_de_pago else "falta" }})</a>
+</p>
 
 {#- --- Datos ----------------------------------------------------------------------------- -#}
 <h2 class="h5">Datos de la convocatoria</h2>
@@ -59,8 +63,7 @@
   <input type="hidden" name="revision" value="{{ revision }}">
   {% set version_fija = c.estado != "borrador" %}
   {% include "convocatorias/_campos.html" %}
-  <p class="small text-muted">El plan de pago, los archivos y el grupo de WhatsApp se editan en sus propias secciones
-     (próximas etapas del panel). Hoy tiene {{ "un" if c.tiene_plan_de_pago else "ningún" }} plan de pago.</p>
+  <p class="small text-muted">Los archivos y el grupo de WhatsApp se editan en sus propias secciones (próximas etapas del panel).</p>
   {{ boton("Guardar cambios") }}
 </form>
 

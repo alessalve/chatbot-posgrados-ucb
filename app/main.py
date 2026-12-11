@@ -104,6 +104,7 @@ def crear_app(config: Configuracion) -> FastAPI:
     instalar_panel(aplicacion, acceso=panel.acceso, usuarios=panel.usuarios,
                    convocatorias=panel.convocatorias, programas=panel.programas,
                    academicos=panel.academicos, docentes=panel.docentes,
+                   planes=panel.planes, medios_pago=panel.medios_pago, descuentos=panel.descuentos,
                    cookies_seguras=config.url_publica.startswith("https://"))
     if not config.piloto_publico:
         aplicacion.include_router(

@@ -13,6 +13,7 @@ from typing import Protocol, Self
 
 from app.dominio.convocatorias import DatosConvocatoria, DatosPrograma
 from app.dominio.docencia import DatosDocente, DatosModulo
+from app.dominio.pagos import CuentaBancaria, Descuento, PlanDePago
 from app.dominio.oferta import EstadoOferta
 from app.dominio.seguridad import EnlaceGuardado, Finalidad, Rol, SesionGuardada, Usuario
 
@@ -394,3 +395,84 @@ class UnidadDeTrabajoAcademico(UnidadDeTrabajo, Protocol):
 
 
 NuevaUnidadAcademico = Callable[[], UnidadDeTrabajoAcademico]
+
+
+# --- Etapa 4: pagos y descuentos -----------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class MedioDePago:
+    """Un medio institucional. Por ahora el panel gestiona cuentas bancarias; el QR
+    (un archivo) llega con la etapa de archivos."""
+
+    id: int
+    tipo: str  # cuenta_bancaria o qr
+    cuenta: CuentaBancaria | None
+    habilitado: bool
+
+
+@dataclass(frozen=True)
+class DescuentoGuardado:
+    id: int
+    datos: Descuento
+    perfil: str | None  # nombre del perfil; None: para todos
+    perfil_activo: bool  # un perfil desactivado no recibe descuentos en el chat
+
+
+@dataclass(frozen=True)
+class Perfil:
+    id: int
+    nombre: str
+    activo: bool
+
+
+class RepositorioPlanes(Protocol):
+    def buscar(self, convocatoria_id: int) -> PlanDePago | None: ...
+
+    def guardar(self, convocatoria_id: int, plan: PlanDePago) -> None:
+        """Crea el plan o lo reemplaza: cada convocatoria tiene uno."""
+        ...
+
+    def eliminar(self, convocatoria_id: int) -> None: ...
+
+
+class RepositorioMediosPago(Protocol):
+    def listar(self) -> list[MedioDePago]: ...
+
+    def buscar(self, medio_id: int) -> MedioDePago | None: ...
+
+    def crear_cuenta(self, cuenta: CuentaBancaria) -> int: ...
+
+    def actualizar_cuenta(self, medio_id: int, cuenta: CuentaBancaria) -> None: ...
+
+    def habilitar(self, medio_id: int, habilitado: bool) -> None: ...
+
+    def eliminar(self, medio_id: int) -> None: ...
+
+
+class RepositorioDescuentos(Protocol):
+    def listar(self) -> list[DescuentoGuardado]: ...
+
+    def buscar(self, descuento_id: int) -> DescuentoGuardado | None: ...
+
+    def existe_nombre(self, nombre: str, salvo_id: int | None = None) -> bool:
+        """Sin distinguir mayúsculas."""
+        ...
+
+    def perfiles(self) -> list[Perfil]: ...
+
+    def crear(self, descuento: Descuento) -> int: ...
+
+    def actualizar(self, descuento_id: int, descuento: Descuento) -> None: ...
+
+    def eliminar(self, descuento_id: int) -> None: ...
+
+
+class UnidadDeTrabajoPagos(UnidadDeTrabajo, Protocol):
+    convocatorias: RepositorioConvocatorias  # para el alcance y el estado de la convocatoria
+    planes: RepositorioPlanes
+    medios: RepositorioMediosPago
+    descuentos: RepositorioDescuentos
+
+
+NuevaUnidadPagos = Callable[[], UnidadDeTrabajoPagos]
