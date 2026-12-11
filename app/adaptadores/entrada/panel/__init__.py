@@ -11,21 +11,28 @@ from fastapi.staticfiles import StaticFiles
 
 from app.adaptadores.entrada.panel.errores import registrar_errores
 from app.adaptadores.entrada.panel.rutas.acceso import crear_router_acceso
+from app.adaptadores.entrada.panel.rutas.usuarios import crear_router_usuarios
 from app.adaptadores.entrada.panel.seguridad import CabecerasDelPanel
-from app.adaptadores.entrada.panel.sesion import CookiesDelPanel, ProteccionCsrf
+from app.adaptadores.entrada.panel.sesion import Autenticacion, CookiesDelPanel, ProteccionCsrf
 from app.adaptadores.entrada.panel.vistas import Vistas
+from app.aplicacion.panel.acceso import ServiciosAcceso
+from app.aplicacion.panel.usuarios import ServiciosUsuarios
 
 CARPETA_ESTATICOS = Path(__file__).resolve().parent / "estaticos"
 
 
-def instalar_panel(aplicacion: FastAPI, *, cookies_seguras: bool) -> None:
+def instalar_panel(aplicacion: FastAPI, acceso: ServiciosAcceso, usuarios: ServiciosUsuarios,
+                   *, cookies_seguras: bool) -> None:
     """Agrega al backend las rutas, los estáticos, las cabeceras y los errores del panel.
 
     `cookies_seguras` es True cuando el sitio se publica con HTTPS."""
-    vistas = Vistas(ProteccionCsrf(CookiesDelPanel(cookies_seguras)))
+    cookies = CookiesDelPanel(cookies_seguras)
+    vistas = Vistas(ProteccionCsrf(cookies))
+    autenticacion = Autenticacion(acceso, cookies)
     aplicacion.add_middleware(CabecerasDelPanel)
     registrar_errores(aplicacion, vistas)
     aplicacion.mount(
         "/panel/estaticos", StaticFiles(directory=CARPETA_ESTATICOS), name="panel_estaticos"
     )
-    aplicacion.include_router(crear_router_acceso(vistas))
+    aplicacion.include_router(crear_router_acceso(vistas, acceso, autenticacion))
+    aplicacion.include_router(crear_router_usuarios(vistas, usuarios, autenticacion))

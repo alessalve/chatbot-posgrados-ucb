@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% from "componentes/formulario.html" import campo, csrf_oculto, boton, seleccion %}
+{% from "componentes/dialogo.html" import abrir_dialogo, confirmar %}
+{% block titulo %}{{ cuenta.nombre if cuenta else "Dar acceso" }}{% endblock %}
+{% block contenido %}
+<p><a href="/panel/usuarios">← Usuarios</a></p>
+<h1 class="h3">{{ cuenta.nombre if cuenta else "Dar acceso al panel" }}</h1>
+{% if cuenta %}
+<p class="text-muted">Estado: {{ cuenta.estado }} · Último ingreso: {{ cuenta.ultimo_acceso_en | fecha_hora }}</p>
+{% else %}
+<p class="text-muted">La persona recibirá en su correo institucional un enlace para definir su contraseña. El enlace vence en 48 horas.</p>
+{% endif %}
+
+<form class="panel-formulario" method="post" action="{{ '/panel/usuarios/%d' % cuenta.id if cuenta else '/panel/usuarios' }}">
+  {{ csrf_oculto(csrf) }}
+  {{ campo("nombre", "Nombre completo", valor=datos.nombre, requerido=True) }}
+  {{ campo("correo", "Correo institucional", tipo="email", valor=datos.correo or "", requerido=not cuenta,
+           ayuda="Solo correos @ucb.edu.bo.") }}
+  {{ seleccion("rol", "Rol", roles.items(), valor=datos.rol,
+               htmx={"hx-get": "/panel/usuarios/cargo", "hx-target": "#cargo", "hx-swap": "outerHTML",
+                     "hx-include": "#cargo"}) }}
+  {% include "usuarios/cargo.html" %}
+  {{ boton("Guardar cambios" if cuenta else "Dar acceso y enviar el enlace") }}
+</form>
+
+{% if cuenta %}
+<hr class="my-4">
+<div class="d-flex gap-2 flex-wrap">
+  {% if cuenta.activo and cuenta.correo and not cuenta.tiene_contrasena %}
+  <form method="post" action="/panel/usuarios/{{ cuenta.id }}/invitacion">
+    {{ csrf_oculto(csrf) }}
+    {{ boton("Reenviar invitación", estilo="outline-primary") }}
+  </form>
+  {% endif %}
+  {% if cuenta.activo %}
+  {% if cuenta.id != usuario.id %}
+  {{ abrir_dialogo("desactivar", "Desactivar cuenta") }}
+  {{ confirmar("desactivar", "Desactivar la cuenta",
+               "La persona dejará de poder ingresar y se cerrarán sus sesiones abiertas. Puedes reactivarla después.",
+               "/panel/usuarios/%d/desactivar" % cuenta.id, csrf, boton="Desactivar") }}
+  {% endif %}
+  {% else %}
+  <form method="post" action="/panel/usuarios/{{ cuenta.id }}/reactivar">
+    {{ csrf_oculto(csrf) }}
+    {{ boton("Reactivar cuenta", estilo="outline-success") }}
+  </form>
+  {% endif %}
+</div>
+{% endif %}
+{% endblock %}

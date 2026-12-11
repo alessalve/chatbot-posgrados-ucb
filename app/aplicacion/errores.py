@@ -23,3 +23,7 @@ class GeneracionNoDisponible(ServicioNoDisponible):
 
 class ChatOcupado(RuntimeError):
     """No se consiguió turno para atender el mensaje dentro de la espera máxima."""
+
+
+class CorreoNoDisponible(ServicioNoDisponible):
+    """El servidor de correo no aceptó el mensaje."""

@@ -10,7 +10,7 @@ import pytest
 from fastapi import Depends, FastAPI
 from fastapi.testclient import TestClient
 
-from app.adaptadores.entrada.panel import CARPETA_ESTATICOS, instalar_panel
+from app.adaptadores.entrada.panel import CARPETA_ESTATICOS
 from app.adaptadores.entrada.panel.seguridad import CABECERAS
 from app.adaptadores.entrada.panel.sesion import CookiesDelPanel, ProteccionCsrf
 from app.adaptadores.entrada.panel.vistas import Vistas
@@ -20,6 +20,7 @@ from app.dominio.errores import (
     PermisoDenegado,
     ReglaIncumplida,
 )
+from tests.dobles_panel import crear_panel
 
 ERRORES = {
     "regla": (ReglaIncumplida("La fecha de fin es anterior a la de inicio."), 422),
@@ -30,8 +31,7 @@ ERRORES = {
 
 
 def crear_aplicacion(cookies_seguras: bool = False) -> FastAPI:
-    aplicacion = FastAPI()
-    instalar_panel(aplicacion, cookies_seguras=cookies_seguras)
+    aplicacion = crear_panel().aplicacion(cookies_seguras)
     csrf = ProteccionCsrf(CookiesDelPanel(cookies_seguras))
 
     @aplicacion.get("/panel/prueba-error/{nombre}")
@@ -61,7 +61,7 @@ def token_de(html: str) -> str:
 # --- Entrada ------------------------------------------------------------------------
 
 
-def test_panel_lleva_al_formulario_de_ingreso(cliente):
+def test_panel_sin_sesion_lleva_al_formulario_de_ingreso(cliente):
     respuesta = cliente.get("/panel")
     assert respuesta.status_code == 303
     assert respuesta.headers["location"] == "/panel/ingresar"
@@ -186,8 +186,8 @@ def test_el_formulario_de_ingreso_exige_el_token(cliente):
     token = token_de(cliente.get("/panel/ingresar").text)
     assert cliente.post("/panel/ingresar", data={"correo": "a@ucb.edu.bo"}).status_code == 403
     respuesta = cliente.post("/panel/ingresar", data={"csrf": token, "correo": "a@ucb.edu.bo"})
-    assert respuesta.status_code == 200
-    assert "etapa 1" in respuesta.text
+    assert respuesta.status_code == 401  # pasó el control CSRF; el correo no tiene cuenta
+    assert "no son correctos" in respuesta.text
 
 
 # --- Traducción de errores de dominio ----------------------------------------------------

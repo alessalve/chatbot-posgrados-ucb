@@ -1,0 +1,15 @@
+{#- Departamento o carrera según el rol. Se muestra dentro del formulario y HTMX lo
+    reemplaza cuando cambia el rol (GET /panel/usuarios/cargo). Cada opción dice quién
+    la tiene hoy: elegirla reemplaza a esa persona. -#}
+{% from "componentes/formulario.html" import seleccion %}
+<div id="cargo">
+  {% if datos.rol == "coordinador" %}
+  {{ seleccion("departamento", "Departamento que coordina", opciones_de(opciones.departamentos),
+               valor=datos.departamento_id or "", vacia="Elige un departamento") }}
+  {% elif datos.rol == "responsable_academico" %}
+  {{ seleccion("carrera", "Carrera de la que es responsable", opciones_de(opciones.carreras),
+               valor=datos.carrera_id or "", vacia="Elige una carrera") }}
+  {% else %}
+  <p class="text-muted small">El administrador solo gestiona cuentas: no tiene programas a cargo.</p>
+  {% endif %}
+</div>

@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block titulo %}Inicio{% endblock %}
+{% block contenido %}
+<h1 class="h3">Hola, {{ usuario.nombre }}</h1>
+<p class="text-muted">{{ usuario.nombre_rol }} · {{ usuario.correo }}</p>
+{% if usuario.rol == "administrador" %}
+<p>Desde <a href="/panel/usuarios">Usuarios</a> das acceso a coordinadores y responsables académicos.</p>
+{% else %}
+<p>Tienes a tu cargo {{ usuario.programas | length }} {{ "programa" if usuario.programas | length == 1 else "programas" }}.
+   Las secciones de convocatorias se agregan en las próximas etapas del panel.</p>
+{% endif %}
+{% endblock %}

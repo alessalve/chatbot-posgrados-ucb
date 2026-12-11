@@ -44,6 +44,15 @@ class Configuracion:
     # del repositorio y dirección con la que el chat arma los enlaces.
     almacenamiento: Path
     url_publica: str
+    # Panel: dominios de correo a los que se puede dar acceso (decisión del 11/12/2026:
+    # solo ucb.edu.bo) y servidor de correo para los enlaces de activación. Sin
+    # SMTP_SERVIDOR, los correos se escriben en la consola (solo para desarrollo).
+    panel_dominios_correo: frozenset[str]
+    smtp_servidor: str
+    smtp_puerto: int
+    smtp_usuario: str
+    smtp_contrasena: str
+    smtp_remitente: str
 
 
 def cargar_configuracion(raiz: Path = RAIZ) -> Configuracion:
@@ -86,4 +95,14 @@ def cargar_configuracion(raiz: Path = RAIZ) -> Configuracion:
         piloto_publico=activado("PILOTO_PUBLICO", "false"),
         almacenamiento=raiz / texto("ALMACENAMIENTO", "almacenamiento"),  # relativo a la raíz
         url_publica=texto("URL_PUBLICA", "http://127.0.0.1:8000").rstrip("/"),
+        panel_dominios_correo=frozenset(
+            dominio.strip().lower().lstrip("@")
+            for dominio in texto("PANEL_DOMINIOS_CORREO", "ucb.edu.bo").split(",")
+            if dominio.strip()
+        ),
+        smtp_servidor=texto("SMTP_SERVIDOR", ""),
+        smtp_puerto=int(texto("SMTP_PUERTO", "587")),
+        smtp_usuario=texto("SMTP_USUARIO", ""),
+        smtp_contrasena=texto("SMTP_CONTRASENA", ""),
+        smtp_remitente=texto("SMTP_REMITENTE", ""),
     )

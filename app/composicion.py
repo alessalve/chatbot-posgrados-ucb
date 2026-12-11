@@ -8,25 +8,41 @@ sin levantar la API.
 
 import logging
 from dataclasses import dataclass
+from datetime import timedelta
 from time import perf_counter
 
+from app.adaptadores.salida.correo.consola import CorreoEnConsola
+from app.adaptadores.salida.correo.smtp import CorreoSmtp
 from app.adaptadores.salida.ollama.clasificador_temas import ClasificadorTemasEmbeddings
 from app.adaptadores.salida.ollama.embeddings import BusquedaSemantica
 from app.adaptadores.salida.ollama.generador import OllamaAcademico
 from app.adaptadores.salida.postgres.academico import AcademicoPostgres
+from app.adaptadores.salida.postgres.acceso import UnidadDeTrabajoAccesoPostgres
 from app.adaptadores.salida.postgres.archivos import ArchivosPostgres
-from app.adaptadores.salida.postgres.conexion import fabrica_conexiones
+from app.adaptadores.salida.postgres.conexion import Conectar, fabrica_conexiones
 from app.adaptadores.salida.postgres.conversaciones import RegistroConversacionesPostgres
 from app.adaptadores.salida.postgres.inscripcion import InscripcionPostgres
 from app.adaptadores.salida.postgres.interesados import InteresadosPostgres
 from app.adaptadores.salida.postgres.oferta import OfertaPostgres
+from app.adaptadores.salida.reloj import RelojDelSistema
+from app.adaptadores.salida.seguridad.argon2 import HashArgon2
 from app.aplicacion.chat.atencion import ServiciosChat
 from app.aplicacion.chat.temas import EJEMPLOS_TEMAS
 from app.aplicacion.chat.turnos import Turnos
 from app.aplicacion.errores import ServicioNoDisponible
+from app.aplicacion.panel.acceso import Enlaces, ServiciosAcceso
+from app.aplicacion.panel.intentos import LimiteDeIntentos
+from app.aplicacion.panel.puertos import Correo
+from app.aplicacion.panel.usuarios import ServiciosUsuarios
 from app.configuracion import Configuracion
 
 logger = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class ServiciosPanel:
+    acceso: ServiciosAcceso
+    usuarios: ServiciosUsuarios
 
 
 @dataclass(frozen=True)
@@ -40,19 +56,24 @@ class Componentes:
     clasificador: ClasificadorTemasEmbeddings
     generador: OllamaAcademico
     chat: ServiciosChat
+    panel: ServiciosPanel
 
 
-def construir(config: Configuracion) -> Componentes:
+def conexiones_de_la_aplicacion(config: Configuracion) -> Conectar:
     # La aplicación usa su propio usuario, sin permisos para cambiar el esquema ni
     # borrar datos; mientras no esté configurado, usa el dueño del esquema.
     usar_app = bool(config.postgres_usuario_app and config.postgres_contrasena_app)
-    conectar = fabrica_conexiones(
+    return fabrica_conexiones(
         config.postgres_host,
         config.postgres_puerto,
         config.postgres_base,
         config.postgres_usuario_app if usar_app else config.postgres_usuario,
         config.postgres_contrasena_app if usar_app else config.postgres_contrasena,
     )
+
+
+def construir(config: Configuracion) -> Componentes:
+    conectar = conexiones_de_la_aplicacion(config)
     oferta = OfertaPostgres(conectar)
     inscripcion = InscripcionPostgres(conectar, f"{config.url_publica}/archivos")
     academico = AcademicoPostgres(conectar)
@@ -85,8 +106,43 @@ def construir(config: Configuracion) -> Componentes:
         turnos=Turnos(config.maximo_simultaneos, config.espera_maxima),
     )
     return Componentes(
-        oferta, ArchivosPostgres(conectar), inscripcion, academico, registro, buscador, clasificador, generador, chat
+        oferta, ArchivosPostgres(conectar), inscripcion, academico, registro, buscador, clasificador, generador, chat,
+        construir_panel(config, conectar),
     )
+
+
+# Límites de intentos (sección 4 del plan del panel). Por IP se permiten más que por
+# correo: en una oficina varias personas salen a internet con la misma IP.
+VENTANA_DE_INTENTOS = timedelta(minutes=15)
+
+
+def construir_correo(config: Configuracion) -> Correo:
+    if config.smtp_servidor:
+        return CorreoSmtp(config.smtp_servidor, config.smtp_puerto, config.smtp_usuario,
+                          config.smtp_contrasena, config.smtp_remitente or config.smtp_usuario)
+    if config.url_publica.startswith("https://"):
+        logger.warning("Falta SMTP_SERVIDOR: los enlaces de activación se escriben en la consola.")
+    return CorreoEnConsola()
+
+
+def construir_panel(config: Configuracion, conectar: Conectar) -> ServiciosPanel:
+    reloj = RelojDelSistema()
+    enlaces = Enlaces(construir_correo(config), reloj, config.url_publica)
+
+    def nueva_unidad() -> UnidadDeTrabajoAccesoPostgres:
+        return UnidadDeTrabajoAccesoPostgres(conectar)
+
+    acceso = ServiciosAcceso(
+        nueva_unidad,
+        HashArgon2(),
+        reloj,
+        enlaces,
+        intentos_por_correo=LimiteDeIntentos(reloj, 5, VENTANA_DE_INTENTOS),
+        intentos_por_ip=LimiteDeIntentos(reloj, 20, VENTANA_DE_INTENTOS),
+        pedidos_de_restablecimiento=LimiteDeIntentos(reloj, 3, VENTANA_DE_INTENTOS),
+    )
+    usuarios = ServiciosUsuarios(nueva_unidad, enlaces, reloj, config.panel_dominios_correo)
+    return ServiciosPanel(acceso, usuarios)
 
 
 def precalentar(componentes: Componentes) -> None:

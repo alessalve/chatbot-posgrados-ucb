@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% from "componentes/formulario.html" import campo, csrf_oculto, boton %}
+{% block titulo %}Restablecer contraseña{% endblock %}
+{% block contenido %}
+<div class="panel-ingreso">
+  <h1 class="h4 mb-3">Restablecer la contraseña</h1>
+  <p>Escribe tu correo institucional y te enviaremos un enlace para elegir una contraseña nueva.</p>
+  <form method="post" action="/panel/restablecer">
+    {{ csrf_oculto(csrf) }}
+    {{ campo("correo", "Correo institucional", tipo="email", requerido=True, autocompletar="username") }}
+    {{ boton("Enviar enlace") }}
+  </form>
+  <p class="mt-3"><a href="/panel/ingresar">Volver a ingresar</a></p>
+</div>
+{% endblock %}

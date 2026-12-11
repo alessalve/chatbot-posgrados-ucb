@@ -31,6 +31,18 @@ class NoEncontrado(ErrorDeDominio):
     persona no puede ver."""
 
 
+class CredencialesInvalidas(ErrorDeDominio):
+    """Correo o contraseña incorrectos. El mensaje es el mismo si el correo no existe,
+    para no revelar quién tiene cuenta."""
+
+    def __init__(self) -> None:
+        super().__init__("El correo o la contraseña no son correctos.")
+
+
+class DemasiadosIntentos(ErrorDeDominio):
+    """Se superó el límite de intentos fallidos; hay que esperar."""
+
+
 class ConflictoDeRevision(ErrorDeDominio):
     """Otra persona guardó cambios desde que se abrió el formulario (control de
     concurrencia optimista con la columna `revision`)."""

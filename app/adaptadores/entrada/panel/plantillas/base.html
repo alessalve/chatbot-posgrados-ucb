@@ -19,7 +19,13 @@
 <body hx-headers='{"X-CSRF-Token": "{{ csrf }}"}'>
   <header class="navbar navbar-dark bg-primary px-3">
     <span class="navbar-brand mb-0 h1">Posgrados UCB · Panel administrativo</span>
-    {% block usuario %}{% endblock %}
+    {% if usuario %}
+    <form class="d-flex align-items-center gap-3" method="post" action="/panel/salir">
+      <span class="text-white small">{{ usuario.nombre }} · {{ usuario.nombre_rol }}</span>
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <button class="btn btn-sm btn-outline-light" type="submit">Salir</button>
+    </form>
+    {% endif %}
   </header>
   <div class="panel-cuerpo">
     {% if menu %}

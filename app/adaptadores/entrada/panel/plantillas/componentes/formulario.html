@@ -22,3 +22,23 @@
 {% macro boton(texto, estilo="primary", tipo="submit") -%}
 <button class="btn btn-{{ estilo }}" type="{{ tipo }}">{{ texto }}</button>
 {%- endmacro %}
+
+
+{#- Lista desplegable. `opciones`: lista de (valor, texto). `htmx`: atributos hx-* opcionales. -#}
+{% macro seleccion(nombre, etiqueta, opciones, valor="", vacia=None, error=None, htmx={}) -%}
+<div class="mb-3">
+  <label class="form-label" for="campo-{{ nombre }}">{{ etiqueta }}</label>
+  <select class="form-select{% if error %} is-invalid{% endif %}" id="campo-{{ nombre }}" name="{{ nombre }}"
+          {%- for atributo, contenido in htmx.items() %} {{ atributo }}="{{ contenido }}"{% endfor %}>
+    {%- if vacia %}
+    <option value="">{{ vacia }}</option>
+    {%- endif %}
+    {%- for clave, texto in opciones %}
+    <option value="{{ clave }}"{% if clave | string == valor | string %} selected{% endif %}>{{ texto }}</option>
+    {%- endfor %}
+  </select>
+  {%- if error %}
+  <div class="invalid-feedback">{{ error }}</div>
+  {%- endif %}
+</div>
+{%- endmacro %}

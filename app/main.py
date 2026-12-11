@@ -5,6 +5,7 @@ adaptadores HTTP de entrada. No contiene reglas ni consultas.
 """
 
 import logging
+import re
 import threading
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -31,6 +32,24 @@ def configurar_registro() -> None:
         registro.setLevel(logging.INFO)
         registro.propagate = False
 
+
+class OcultarEnlacesDeAcceso(logging.Filter):
+    """El registro de accesos de uvicorn escribe cada dirección pedida. Las de activación
+    llevan un token de un solo uso (/panel/acceso/<token>): se reemplaza por «…» para que
+    el token no quede guardado en los registros."""
+
+    PATRON = re.compile(r"(/panel/acceso/)[^\s\"?]+")
+
+    def filter(self, registro: logging.LogRecord) -> bool:
+        if isinstance(registro.args, tuple):
+            registro.args = tuple(
+                self.PATRON.sub(r"\1…", valor) if isinstance(valor, str) else valor
+                for valor in registro.args
+            )
+        return True
+
+
+logging.getLogger("uvicorn.access").addFilter(OcultarEnlacesDeAcceso())
 
 CADA_CUANTO_DEPURAR = timedelta(days=1)
 
@@ -81,7 +100,8 @@ def crear_app(config: Configuracion) -> FastAPI:
     aplicacion.include_router(router_pagina)
     aplicacion.include_router(crear_router_archivos(componentes.archivos, config.almacenamiento))
     # Con HTTPS (producción) las cookies del panel son Secure y llevan el prefijo __Host-.
-    instalar_panel(aplicacion, cookies_seguras=config.url_publica.startswith("https://"))
+    instalar_panel(aplicacion, componentes.panel.acceso, componentes.panel.usuarios,
+                   cookies_seguras=config.url_publica.startswith("https://"))
     if not config.piloto_publico:
         aplicacion.include_router(
             crear_router_diagnostico(

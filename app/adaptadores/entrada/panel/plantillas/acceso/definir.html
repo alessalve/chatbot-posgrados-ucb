@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% from "componentes/formulario.html" import campo, csrf_oculto, boton %}
+{% block titulo %}Contraseña{% endblock %}
+{% block contenido %}
+<div class="panel-ingreso">
+  {% if enlace %}
+  <h1 class="h4 mb-3">{{ "Activa tu acceso" if enlace.finalidad == "activar_cuenta" else "Elige una contraseña nueva" }}</h1>
+  <p>Hola, {{ enlace.nombre }}. Tu cuenta es <strong>{{ enlace.correo }}</strong>.</p>
+  {#- El enlace está en la dirección; el formulario se envía a la misma dirección. -#}
+  <form method="post" action="/panel/acceso/{{ token | urlencode }}">
+    {{ csrf_oculto(csrf) }}
+    {#- Campo de usuario oculto: ayuda a los gestores de contraseñas a guardarla con el correo correcto. -#}
+    <input type="hidden" name="usuario" value="{{ enlace.correo }}" autocomplete="username">
+    {{ campo("contrasena", "Contraseña nueva", tipo="password", requerido=True, autocompletar="new-password",
+             ayuda="Al menos 12 caracteres. Una frase de varias palabras es fácil de recordar y difícil de adivinar.") }}
+    {{ campo("repeticion", "Repite la contraseña", tipo="password", requerido=True, autocompletar="new-password") }}
+    {{ boton("Guardar contraseña") }}
+  </form>
+  {% else %}
+  <h1 class="h4 mb-3">El enlace ya no es válido</h1>
+  <p>El enlace venció o ya se usó. Cada enlace sirve una sola vez.</p>
+  <p>Si ya tenías contraseña, pide uno nuevo en <a href="/panel/restablecer">¿Olvidaste tu contraseña?</a>.
+     Si todavía no activaste tu cuenta, pide al administrador que reenvíe la invitación.</p>
+  {% endif %}
+</div>
+{% endblock %}

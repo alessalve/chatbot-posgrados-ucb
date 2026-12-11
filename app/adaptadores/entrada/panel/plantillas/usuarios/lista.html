@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% from "componentes/tabla.html" import tabla %}
+{% block titulo %}Usuarios{% endblock %}
+{% block contenido %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <h1 class="h3 mb-0">Usuarios del panel</h1>
+  <a class="btn btn-primary" href="/panel/usuarios/nuevo">Dar acceso</a>
+</div>
+{%- set filas = [] %}
+{%- for cuenta in cuentas %}
+  {%- set _ = filas.append({"id": cuenta.id, "nombre": cuenta.nombre, "correo": cuenta.correo or "—",
+        "rol": roles[cuenta.rol],
+        "responsabilidad": cuenta.responsabilidad or "—", "estado": cuenta.estado,
+        "ultimo": cuenta.ultimo_acceso_en | fecha_hora}) %}
+{%- endfor %}
+{% call(fila) tabla([("nombre", "Nombre"), ("correo", "Correo"), ("rol", "Rol"), ("responsabilidad", "A cargo de"),
+                      ("estado", "Estado"), ("ultimo", "Último ingreso")], filas, vacio="Todavía no hay cuentas.") %}
+  <a class="btn btn-sm btn-outline-primary" href="/panel/usuarios/{{ fila.id }}">Ver</a>
+{% endcall %}
+{% endblock %}
