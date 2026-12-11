@@ -100,7 +100,9 @@ def crear_app(config: Configuracion) -> FastAPI:
     aplicacion.include_router(router_pagina)
     aplicacion.include_router(crear_router_archivos(componentes.archivos, config.almacenamiento))
     # Con HTTPS (producción) las cookies del panel son Secure y llevan el prefijo __Host-.
-    instalar_panel(aplicacion, componentes.panel.acceso, componentes.panel.usuarios,
+    panel = componentes.panel
+    instalar_panel(aplicacion, acceso=panel.acceso, usuarios=panel.usuarios,
+                   convocatorias=panel.convocatorias, programas=panel.programas,
                    cookies_seguras=config.url_publica.startswith("https://"))
     if not config.piloto_publico:
         aplicacion.include_router(

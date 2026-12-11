@@ -7,7 +7,7 @@ tabla roles_permisos de la base (migración 22).
 
 import copy
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 
 from fastapi import FastAPI
@@ -15,9 +15,21 @@ from fastapi import FastAPI
 from app.adaptadores.entrada.panel import instalar_panel
 from app.aplicacion.errores import CorreoNoDisponible
 from app.aplicacion.panel.acceso import Enlaces, ServiciosAcceso
+from app.aplicacion.panel.convocatorias import ServiciosConvocatorias, ServiciosProgramas
 from app.aplicacion.panel.intentos import LimiteDeIntentos
-from app.aplicacion.panel.puertos import Cuenta, CuentaConClave, Unidad
+from app.aplicacion.panel.puertos import (
+    Convocatoria,
+    Cuenta,
+    CuentaConClave,
+    FilaConvocatoria,
+    LugarDePrograma,
+    Persona,
+    Programa,
+    ProgramaConResponsables,
+    Unidad,
+)
 from app.aplicacion.panel.usuarios import ServiciosUsuarios
+from app.dominio.convocatorias import DatosConvocatoria, DatosPrograma
 from app.dominio.errores import NoEncontrado, ReglaIncumplida
 from app.dominio.seguridad import EnlaceGuardado, SesionGuardada, Usuario
 
@@ -85,8 +97,12 @@ class Estado:
     carreras: dict[int, dict] = field(default_factory=lambda: {
         1: {"nombre": "Ingeniería de Sistemas", "responsable": None, "departamento": 1},
         2: {"nombre": "Ingeniería Industrial", "responsable": None, "departamento": 1}})
-    # programa → carrera (todos del departamento 1)
-    programas: dict[int, int] = field(default_factory=lambda: {10: 1, 11: 1, 20: 2})
+    # programa → carrera (None: del departamento). Todos son del departamento 1.
+    programas: dict[int, int | None] = field(default_factory=lambda: {10: 1, 11: 1, 20: 2})
+    nombres_programa: dict[int, str] = field(default_factory=lambda: {
+        10: "Diplomado en Ciberseguridad", 11: "Diplomado en Redes", 20: "Diplomado en Calidad"})
+    tipos: dict[int, str] = field(default_factory=lambda: {1: "Diplomado", 2: "Especialidad"})
+    convocatorias: dict[int, dict] = field(default_factory=dict)
     asignaciones: set[tuple[int, int]] = field(default_factory=set)
     sesiones: dict[str, dict] = field(default_factory=dict)
     enlaces: dict[str, dict] = field(default_factory=dict)
@@ -168,8 +184,8 @@ class CuentasEnMemoria:
         if not u or not u["activo"]:
             return None
         programas = {p for p, c in self.e.programas.items()
-                     if self.e.carreras[c]["responsable"] == usuario_id
-                     or self.e.departamentos[self.e.carreras[c]["departamento"]]["coordinador"] == usuario_id}
+                     if (c is not None and self.e.carreras[c]["responsable"] == usuario_id)
+                     or self.e.departamentos[1]["coordinador"] == usuario_id}
         programas |= {p for (usuario, p) in self.e.asignaciones if usuario == usuario_id}
         return Usuario(usuario_id, u["nombre"], u["correo"] or "", u["rol"],
                        frozenset(PERMISOS[u["rol"]]), frozenset(programas))
@@ -266,6 +282,142 @@ class EnlacesEnMemoria:
                           if not (x["usuario"] == usuario_id and x["usado"] is None)}
 
 
+class ConvocatoriasEnMemoria:
+    """Cada convocatoria: programa, estado, revisión, datos, plan, módulos, interesados e inscritos."""
+
+    def __init__(self, estado: Estado):
+        self.e = estado
+
+    def _nuevo_id(self) -> int:
+        nuevo = self.e.siguiente_id
+        self.e.siguiente_id += 1
+        return nuevo
+
+    def agregar(self, programa_id: int, datos: DatosConvocatoria, estado="borrador", plan=False,
+                modulos=0, intereses=0) -> int:
+        """Atajo de las pruebas para preparar datos."""
+        convocatoria_id = self._nuevo_id()
+        self.e.convocatorias[convocatoria_id] = {
+            "programa": programa_id, "estado": estado, "revision": 1, "datos": datos, "plan": plan,
+            "modulos": [f"Módulo {n}" for n in range(1, modulos + 1)], "intereses": intereses, "inscripciones": 0}
+        return convocatoria_id
+
+    def listar(self, programas, programa_id, estado) -> list[FilaConvocatoria]:
+        return [
+            FilaConvocatoria(i, c["programa"], self.e.nombres_programa[c["programa"]], c["datos"].numero_version,
+                             c["estado"], c["datos"].fecha_inicio, c["datos"].sede)
+            for i, c in self.e.convocatorias.items()
+            if c["programa"] in programas and programa_id in (None, c["programa"]) and estado in (None, c["estado"])
+        ]
+
+    def buscar(self, convocatoria_id) -> Convocatoria | None:
+        c = self.e.convocatorias.get(convocatoria_id)
+        if c is None:
+            return None
+        return Convocatoria(convocatoria_id, c["programa"], self.e.nombres_programa[c["programa"]], "Diplomado",
+                            c["estado"], c["revision"], c["datos"], c["plan"], len(c["modulos"]),
+                            c["intereses"], c["inscripciones"])
+
+    def existe_version(self, programa_id, numero_version, salvo_id=None) -> bool:
+        return any(c["programa"] == programa_id and c["datos"].numero_version == numero_version and i != salvo_id
+                   for i, c in self.e.convocatorias.items())
+
+    def siguiente_version(self, programa_id) -> int:
+        return max((c["datos"].numero_version for c in self.e.convocatorias.values()
+                    if c["programa"] == programa_id), default=0) + 1
+
+    def ultima_sede(self, programa_id) -> str | None:
+        propias = sorted((c["datos"].numero_version, c["datos"].sede) for c in self.e.convocatorias.values()
+                         if c["programa"] == programa_id)
+        return propias[-1][1] if propias else None
+
+    def crear(self, programa_id, datos) -> int:
+        return self.agregar(programa_id, datos)
+
+    def actualizar(self, convocatoria_id, revision, datos) -> bool:
+        c = self.e.convocatorias[convocatoria_id]
+        if c["revision"] != revision:
+            return False
+        c.update(datos=datos, revision=revision + 1)  # como el disparador de la migración 25
+        return True
+
+    def cambiar_estado(self, convocatoria_id, revision, estado) -> bool:
+        c = self.e.convocatorias[convocatoria_id]
+        if c["revision"] != revision:
+            return False
+        c.update(estado=estado, revision=revision + 1)
+        return True
+
+    def duplicar(self, convocatoria_id, numero_version) -> int:
+        o = self.e.convocatorias[convocatoria_id]
+        datos = replace(o["datos"], numero_version=numero_version, fecha_inicio=None, fecha_fin=None)
+        nueva = self.agregar(o["programa"], datos, plan=o["plan"])
+        self.e.convocatorias[nueva]["modulos"] = list(o["modulos"])
+        return nueva
+
+    def eliminar(self, convocatoria_id) -> None:
+        if self.e.convocatorias[convocatoria_id]["estado"] != "borrador":  # disparador de la migración 27
+            raise ReglaIncumplida("Solo se puede eliminar una convocatoria en borrador.")
+        del self.e.convocatorias[convocatoria_id]
+
+
+class ProgramasEnMemoria:
+    def __init__(self, estado: Estado):
+        self.e = estado
+
+    def _programa(self, programa_id) -> Programa:
+        carrera = self.e.programas[programa_id]
+        return Programa(programa_id, self.e.nombres_programa[programa_id], "Diplomado",
+                        self.e.carreras[carrera]["nombre"] if carrera else None)
+
+    def listar(self, programas) -> list[Programa]:
+        return [self._programa(p) for p in sorted(self.e.programas) if p in programas]
+
+    def tipos(self) -> list[tuple[int, str]]:
+        return list(self.e.tipos.items())
+
+    def lugares_para(self, usuario_id) -> list[LugarDePrograma]:
+        lugares = []
+        if self.e.departamentos[1]["coordinador"] == usuario_id:
+            lugares.append(LugarDePrograma(1, None, self.e.departamentos[1]["nombre"]))
+        lugares += [LugarDePrograma(1, i, c["nombre"]) for i, c in self.e.carreras.items()
+                    if self.e.departamentos[1]["coordinador"] == usuario_id or c["responsable"] == usuario_id]
+        return lugares
+
+    def existe_nombre(self, departamento_id, nombre) -> bool:
+        return any(n.lower() == nombre.lower() for n in self.e.nombres_programa.values())
+
+    def crear(self, departamento_id, datos: DatosPrograma) -> int:
+        programa_id = self.e.siguiente_id
+        self.e.siguiente_id += 1
+        self.e.programas[programa_id] = datos.carrera_id
+        self.e.nombres_programa[programa_id] = datos.nombre
+        return programa_id
+
+    def con_responsables(self, programas) -> list[ProgramaConResponsables]:
+        resultado = []
+        for programa in self.listar(programas):
+            carrera = self.e.programas[programa.id]
+            responsable = self.e.carreras[carrera]["responsable"] if carrera else None
+            asignados = [Persona(u, self.e.usuarios[u]["nombre"]) for (u, p) in sorted(self.e.asignaciones)
+                         if p == programa.id]
+            resultado.append(ProgramaConResponsables(
+                programa, self.e.usuarios[responsable]["nombre"] if responsable else None, asignados))
+        return resultado
+
+    def responsables_activos(self) -> list[Persona]:
+        return [Persona(i, u["nombre"]) for i, u in self.e.usuarios.items()
+                if u["rol"] == "responsable_academico" and u["activo"]]
+
+    def asignar(self, usuario_id, programa_id) -> None:
+        if self.e.usuarios[usuario_id]["rol"] != "responsable_academico":  # disparador exigir_rol
+            raise ReglaIncumplida("El usuario no es responsable académico.")
+        self.e.asignaciones.add((usuario_id, programa_id))
+
+    def quitar_asignacion(self, usuario_id, programa_id) -> None:
+        self.e.asignaciones.discard((usuario_id, programa_id))
+
+
 class UnidadEnMemoria:
     def __init__(self, base: BaseEnMemoria):
         self.base = base
@@ -276,6 +428,8 @@ class UnidadEnMemoria:
         self.organizacion = OrganizacionEnMemoria(self._copia)
         self.sesiones = SesionesEnMemoria(self._copia)
         self.enlaces = EnlacesEnMemoria(self._copia)
+        self.convocatorias = ConvocatoriasEnMemoria(self._copia)
+        self.programas = ProgramasEnMemoria(self._copia)
         return self
 
     def confirmar(self) -> None:
@@ -293,11 +447,19 @@ class Panel:
     correo: CorreoEnMemoria
     acceso: ServiciosAcceso
     usuarios: ServiciosUsuarios
+    convocatorias: ServiciosConvocatorias
+    programas: ServiciosProgramas
 
     def aplicacion(self, cookies_seguras: bool = False) -> FastAPI:
         aplicacion = FastAPI()
-        instalar_panel(aplicacion, self.acceso, self.usuarios, cookies_seguras=cookies_seguras)
+        instalar_panel(aplicacion, acceso=self.acceso, usuarios=self.usuarios,
+                       convocatorias=self.convocatorias, programas=self.programas,
+                       cookies_seguras=cookies_seguras)
         return aplicacion
+
+    def agregar_convocatoria(self, programa_id: int, version: int, **opciones) -> int:
+        datos = opciones.pop("datos", None) or DatosConvocatoria(version, "Cochabamba")
+        return ConvocatoriasEnMemoria(self.base.estado).agregar(programa_id, datos, **opciones)
 
 
 def crear_panel() -> Panel:
@@ -309,4 +471,5 @@ def crear_panel() -> Panel:
                              LimiteDeIntentos(reloj, 5, ventana), LimiteDeIntentos(reloj, 20, ventana),
                              LimiteDeIntentos(reloj, 3, ventana))
     usuarios = ServiciosUsuarios(nueva_unidad, enlaces, reloj, frozenset({"ucb.edu.bo"}))
-    return Panel(base, reloj, hashes, correo, acceso, usuarios)
+    return Panel(base, reloj, hashes, correo, acceso, usuarios, ServiciosConvocatorias(nueva_unidad),
+                 ServiciosProgramas(nueva_unidad))

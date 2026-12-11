@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% from "componentes/formulario.html" import csrf_oculto %}
+{% block titulo %}Asignaciones{% endblock %}
+{% block contenido %}
+<h1 class="h3">Responsables por programa</h1>
+<p class="text-muted">El responsable de una carrera tiene a su cargo todos los programas de esa carrera. Aquí puedes
+   darle a un responsable académico un programa más, por ejemplo uno de otra carrera o del departamento.</p>
+<div class="table-responsive">
+<table class="table align-middle">
+  <thead><tr><th>Programa</th><th>Por su carrera</th><th>Asignados</th><th>Asignar a</th></tr></thead>
+  <tbody>
+  {% for fila in lista %}
+    <tr>
+      <td>{{ fila.programa.nombre }}<div class="small text-muted">{{ fila.programa.carrera or "Del departamento" }}</div></td>
+      <td>{{ fila.responsable_de_carrera or "—" }}</td>
+      <td>
+        {% for persona in fila.asignados %}
+        <form class="d-inline" method="post" action="/panel/asignaciones/{{ fila.programa.id }}/quitar/{{ persona.id }}">
+          {{ csrf_oculto(csrf) }}
+          <span class="badge text-bg-light border">{{ persona.nombre }}
+            <button class="btn btn-link btn-sm p-0 ms-1" type="submit" aria-label="Quitar a {{ persona.nombre }}">×</button></span>
+        </form>
+        {% else %}—{% endfor %}
+      </td>
+      <td>
+        <form class="d-flex gap-2" method="post" action="/panel/asignaciones/{{ fila.programa.id }}">
+          {{ csrf_oculto(csrf) }}
+          <label class="visually-hidden" for="asignar-{{ fila.programa.id }}">Responsable para {{ fila.programa.nombre }}</label>
+          <select class="form-select form-select-sm" id="asignar-{{ fila.programa.id }}" name="usuario">
+            <option value="">Elige…</option>
+            {% for persona in responsables %}<option value="{{ persona.id }}">{{ persona.nombre }}</option>{% endfor %}
+          </select>
+          <button class="btn btn-sm btn-outline-primary" type="submit">Asignar</button>
+        </form>
+      </td>
+    </tr>
+  {% else %}
+    <tr><td colspan="4" class="text-muted">No hay programas a tu cargo.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endblock %}

@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% from "componentes/formulario.html" import csrf_oculto, boton, seleccion %}
+{% block titulo %}Nueva convocatoria{% endblock %}
+{% block contenido %}
+<p><a href="/panel/convocatorias">← Convocatorias</a></p>
+<h1 class="h3">Nueva convocatoria</h1>
+<p class="text-muted">Nace como borrador: el chat no la muestra hasta que la publiques. Si es la siguiente versión de
+   una convocatoria que ya existe, es más rápido abrir esa y usar «Crear la siguiente versión».</p>
+<form class="panel-formulario-ancho" method="post" action="/panel/convocatorias">
+  {{ csrf_oculto(csrf) }}
+  {{ seleccion("programa", "Programa", opciones_programa, valor=programa_id, vacia="Elige el programa",
+               htmx={"hx-get": "/panel/convocatorias/nueva", "hx-target": "body", "hx-push-url": "true",
+                     "hx-include": "this"}) }}
+  <p class="small">¿El programa no está en la lista? <a href="/panel/programas/nuevo">Regístralo primero</a>.</p>
+  {% include "convocatorias/_campos.html" %}
+  {{ boton("Guardar como borrador") }}
+</form>
+{% endblock %}

@@ -1,0 +1,29 @@
+{#- Campos de una convocatoria. `texto`: los valores como texto; `version_fija`: no se
+    puede cambiar el número de versión (ya se publicó). -#}
+{% from "componentes/formulario.html" import campo, seleccion, texto_largo %}
+<div class="row">
+  <div class="col-sm-4">{{ campo("numero_version", "Número de versión", tipo="number", valor=texto.numero_version,
+                                 requerido=True, atributos={"min": 1, "readonly": version_fija|default(false)},
+                                 ayuda="Fijo una vez publicada." if version_fija|default(false) else None) }}</div>
+  <div class="col-sm-8">{{ campo("sede", "Sede", valor=texto.sede, requerido=True) }}</div>
+</div>
+<div class="row">
+  <div class="col-sm-4">{{ seleccion("modalidad", "Modalidad", opciones_modalidad,
+                                     valor=texto.modalidad, vacia="Sin definir") }}</div>
+  <div class="col-sm-8">{{ campo("horario", "Horario", valor=texto.horario,
+                                 ayuda="Tal como aparece en el afiche, por ejemplo: Lunes y miércoles de 19:00 a 22:00") }}</div>
+</div>
+{{ texto_largo("descripcion_modalidad", "Descripción de la modalidad", texto.descripcion_modalidad, filas=2,
+               ayuda="El chat la agrega después de «La modalidad es …».") }}
+<div class="row">
+  <div class="col-sm-6">{{ campo("fecha_inicio", "Fecha de inicio", tipo="date", valor=texto.fecha_inicio) }}</div>
+  <div class="col-sm-6">{{ campo("fecha_fin", "Fecha de conclusión", tipo="date", valor=texto.fecha_fin) }}</div>
+</div>
+<div class="row">
+  <div class="col-sm-6">{{ campo("duracion", "Duración", valor=texto.duracion, ayuda="Por ejemplo: 6 meses") }}</div>
+  <div class="col-sm-6">{{ campo("horas_academicas", "Horas académicas", tipo="number", valor=texto.horas_academicas,
+                                 atributos={"min": 1}) }}</div>
+</div>
+{{ texto_largo("objetivo", "Objetivo", texto.objetivo) }}
+{{ texto_largo("perfil_egreso", "Perfil de egreso", texto.perfil_egreso) }}
+{{ texto_largo("publico_objetivo", "Dirigido a", texto.publico_objetivo, filas=2) }}

@@ -3,12 +3,14 @@
 <input type="hidden" name="csrf" value="{{ csrf }}">
 {%- endmacro %}
 
-{% macro campo(nombre, etiqueta, tipo="text", valor="", error=None, requerido=False, ayuda=None, autocompletar=None) -%}
+{#- `atributos`: atributos HTML adicionales, por ejemplo {"min": 1} o {"readonly": True}. -#}
+{% macro campo(nombre, etiqueta, tipo="text", valor="", error=None, requerido=False, ayuda=None, autocompletar=None, atributos={}) -%}
 <div class="mb-3">
   <label class="form-label" for="campo-{{ nombre }}">{{ etiqueta }}</label>
   <input class="form-control{% if error %} is-invalid{% endif %}" id="campo-{{ nombre }}" name="{{ nombre }}" type="{{ tipo }}" value="{{ valor }}"
          {%- if requerido %} required{% endif %}
          {%- if autocompletar %} autocomplete="{{ autocompletar }}"{% endif %}
+         {%- for atributo, contenido in atributos.items() %}{% if contenido is sameas true %} {{ atributo }}{% elif contenido is not sameas false %} {{ atributo }}="{{ contenido }}"{% endif %}{% endfor %}
          {%- if ayuda %} aria-describedby="ayuda-{{ nombre }}"{% endif %}>
   {%- if ayuda %}
   <div class="form-text" id="ayuda-{{ nombre }}">{{ ayuda }}</div>
@@ -39,6 +41,19 @@
   </select>
   {%- if error %}
   <div class="invalid-feedback">{{ error }}</div>
+  {%- endif %}
+</div>
+{%- endmacro %}
+
+
+{#- Texto de varias líneas (objetivo, perfil de egreso). -#}
+{% macro texto_largo(nombre, etiqueta, valor="", filas=4, ayuda=None) -%}
+<div class="mb-3">
+  <label class="form-label" for="campo-{{ nombre }}">{{ etiqueta }}</label>
+  <textarea class="form-control" id="campo-{{ nombre }}" name="{{ nombre }}" rows="{{ filas }}"
+            {%- if ayuda %} aria-describedby="ayuda-{{ nombre }}"{% endif %}>{{ valor or "" }}</textarea>
+  {%- if ayuda %}
+  <div class="form-text" id="ayuda-{{ nombre }}">{{ ayuda }}</div>
   {%- endif %}
 </div>
 {%- endmacro %}

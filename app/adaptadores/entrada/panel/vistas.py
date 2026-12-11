@@ -35,6 +35,8 @@ class OpcionMenu:
 # se vuelve a comprobar en el caso de uso.
 MENU = (
     OpcionMenu("Inicio", "/panel/inicio"),
+    OpcionMenu("Convocatorias", "/panel/convocatorias", "editar_programa"),
+    OpcionMenu("Asignaciones", "/panel/asignaciones", "gestionar_asignaciones"),
     OpcionMenu("Usuarios", "/panel/usuarios", "gestionar_usuarios"),
 )
 

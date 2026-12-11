@@ -7,10 +7,12 @@ agrega aquí solo los puertos que usa.
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from types import TracebackType
 from typing import Protocol, Self
 
+from app.dominio.convocatorias import DatosConvocatoria, DatosPrograma
+from app.dominio.oferta import EstadoOferta
 from app.dominio.seguridad import EnlaceGuardado, Finalidad, Rol, SesionGuardada, Usuario
 
 
@@ -197,3 +199,124 @@ class UnidadDeTrabajoAcceso(UnidadDeTrabajo, Protocol):
 
 
 NuevaUnidadAcceso = Callable[[], UnidadDeTrabajoAcceso]
+
+
+# --- Etapa 2: programas y convocatorias -----------------------------------------------------
+
+
+@dataclass(frozen=True)
+class FilaConvocatoria:
+    """Una línea del listado de convocatorias."""
+
+    id: int
+    programa_id: int
+    programa: str
+    numero_version: int
+    estado: EstadoOferta
+    fecha_inicio: date | None
+    sede: str
+
+
+@dataclass(frozen=True)
+class Convocatoria:
+    """Una convocatoria con lo que el panel necesita para editarla y publicarla."""
+
+    id: int
+    programa_id: int
+    programa: str
+    tipo_programa: str
+    estado: EstadoOferta
+    revision: int  # control de edición simultánea (migración 25)
+    datos: DatosConvocatoria
+    tiene_plan_de_pago: bool
+    cantidad_modulos: int
+    cantidad_intereses: int
+    cantidad_inscripciones: int
+
+
+@dataclass(frozen=True)
+class Programa:
+    id: int
+    nombre: str
+    tipo: str
+    carrera: str | None  # None: programa del departamento
+
+
+@dataclass(frozen=True)
+class LugarDePrograma:
+    """Dónde puede registrar un programa quien usa el panel: un departamento que
+    coordina, o una carrera de ese departamento o de la que es responsable."""
+
+    departamento_id: int
+    carrera_id: int | None
+    nombre: str
+
+
+@dataclass(frozen=True)
+class Persona:
+    id: int
+    nombre: str
+
+
+@dataclass(frozen=True)
+class ProgramaConResponsables:
+    programa: Programa
+    responsable_de_carrera: str | None  # a cargo por ser responsable de la carrera
+    asignados: list[Persona]  # a cargo por asignación directa
+
+
+class RepositorioConvocatorias(Protocol):
+    def listar(self, programas: frozenset[int], programa_id: int | None,
+               estado: EstadoOferta | None) -> list[FilaConvocatoria]: ...
+
+    def buscar(self, convocatoria_id: int) -> Convocatoria | None: ...
+
+    def existe_version(self, programa_id: int, numero_version: int, salvo_id: int | None = None) -> bool: ...
+
+    def siguiente_version(self, programa_id: int) -> int: ...
+
+    def ultima_sede(self, programa_id: int) -> str | None: ...
+
+    def crear(self, programa_id: int, datos: DatosConvocatoria) -> int:
+        """Nace en borrador."""
+        ...
+
+    def actualizar(self, convocatoria_id: int, revision: int, datos: DatosConvocatoria) -> bool:
+        """False si la revisión ya no es la guardada: otra persona guardó antes."""
+        ...
+
+    def cambiar_estado(self, convocatoria_id: int, revision: int, estado: EstadoOferta) -> bool: ...
+
+    def duplicar(self, convocatoria_id: int, numero_version: int) -> int:
+        """Copia datos académicos, módulos con sus docentes y el plan de pago. Sin fechas, en borrador."""
+        ...
+
+    def eliminar(self, convocatoria_id: int) -> None: ...
+
+
+class RepositorioProgramas(Protocol):
+    def listar(self, programas: frozenset[int]) -> list[Programa]: ...
+
+    def tipos(self) -> list[tuple[int, str]]: ...
+
+    def lugares_para(self, usuario_id: int) -> list[LugarDePrograma]: ...
+
+    def existe_nombre(self, departamento_id: int, nombre: str) -> bool: ...
+
+    def crear(self, departamento_id: int, datos: DatosPrograma) -> int: ...
+
+    def con_responsables(self, programas: frozenset[int]) -> list[ProgramaConResponsables]: ...
+
+    def responsables_activos(self) -> list[Persona]: ...
+
+    def asignar(self, usuario_id: int, programa_id: int) -> None: ...
+
+    def quitar_asignacion(self, usuario_id: int, programa_id: int) -> None: ...
+
+
+class UnidadDeTrabajoConvocatorias(UnidadDeTrabajo, Protocol):
+    convocatorias: RepositorioConvocatorias
+    programas: RepositorioProgramas
+
+
+NuevaUnidadConvocatorias = Callable[[], UnidadDeTrabajoConvocatorias]

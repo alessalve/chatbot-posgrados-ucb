@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% from "componentes/formulario.html" import campo, csrf_oculto, boton, seleccion %}
+{% block titulo %}Registrar programa{% endblock %}
+{% block contenido %}
+<p><a href="/panel/convocatorias">← Convocatorias</a></p>
+<h1 class="h3">Registrar un programa</h1>
+<p class="text-muted">Un programa (por ejemplo, un diplomado) tiene una convocatoria por versión. Queda a tu cargo
+   porque pertenece a tu carrera o a tu departamento.</p>
+<form class="panel-formulario" method="post" action="/panel/programas">
+  {{ csrf_oculto(csrf) }}
+  {{ campo("nombre", "Nombre del programa", valor=texto.nombre, requerido=True,
+           ayuda="Completo, como en el afiche: Diplomado en …") }}
+  {{ seleccion("tipo", "Tipo de programa", tipos, valor=texto.tipo, vacia="Elige el tipo") }}
+  {%- set opciones_lugar = [] %}
+  {%- for l in lugares %}
+    {%- set _ = opciones_lugar.append(("%d:%s" % (l.departamento_id, l.carrera_id or ""),
+          ("Carrera: " ~ l.nombre) if l.carrera_id else ("Departamento: " ~ l.nombre ~ " (sin carrera)"))) %}
+  {%- endfor %}
+  {{ seleccion("lugar", "Pertenece a", opciones_lugar, valor=texto.lugar, vacia="Elige la carrera") }}
+  {{ campo("area", "Área (opcional)", valor=texto.area) }}
+  {{ boton("Registrar programa") }}
+</form>
+{% endblock %}

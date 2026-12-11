@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% from "componentes/formulario.html" import csrf_oculto, boton %}
+{% from "componentes/dialogo.html" import abrir_dialogo, confirmar %}
+{% block titulo %}{{ c.programa }} · versión {{ c.datos.numero_version }}{% endblock %}
+{% block contenido %}
+<p><a href="/panel/convocatorias">← Convocatorias</a></p>
+<h1 class="h3 mb-1">{{ c.programa }}</h1>
+<p class="text-muted">{{ c.tipo_programa }} · versión {{ c.datos.numero_version }} ·
+  <span class="badge panel-estado-{{ c.estado }}">{{ estados[c.estado] }}</span>
+  {% if c.cantidad_intereses %} · {{ c.cantidad_intereses }} {{ "persona interesada" if c.cantidad_intereses == 1 else "personas interesadas" }}{% endif %}
+</p>
+
+{#- --- Publicación ------------------------------------------------------------------------ -#}
+<section class="card mb-4" aria-labelledby="titulo-publicacion">
+  <div class="card-body">
+    <h2 class="h5" id="titulo-publicacion">Publicación</h2>
+    {% if c.estado == "borrador" %}
+    <p class="small text-muted">En borrador el chat no muestra esta convocatoria.</p>
+    {% endif %}
+    {% if not ficha.destinos %}
+    <p class="mb-0">Estado final: ya no cambia.</p>
+    {% elif not usuario.puede("publicar_convocatoria") %}
+    <p class="mb-0 small text-muted">Tu rol no cambia el estado de la oferta.</p>
+    {% else %}
+    <div class="d-flex flex-wrap gap-3">
+      {% for destino in ficha.destinos %}
+      <div class="panel-destino">
+        {#- Cada cambio de estado se confirma: el diálogo explica qué hará el chat después. -#}
+        {% set final = destino.estado in ("cancelada", "finalizada") %}
+        {% if destino.falta %}
+        <button class="btn btn-sm btn-outline-secondary" type="button" disabled aria-describedby="falta-{{ destino.estado }}">
+          Pasar a «{{ estados[destino.estado] }}»</button>
+        <p class="small text-danger mb-0 mt-1" id="falta-{{ destino.estado }}">Falta: {{ destino.falta | join(", ") }}.</p>
+        {% else %}
+        {{ abrir_dialogo("estado-" ~ destino.estado, "Pasar a «" ~ estados[destino.estado] ~ "»",
+                         estilo="outline-danger" if final else "success") }}
+        {{ confirmar("estado-" ~ destino.estado, "Pasar a «" ~ estados[destino.estado] ~ "»",
+                     efectos[destino.estado], "/panel/convocatorias/%d/estado" % c.id, csrf,
+                     boton="Confirmar", estilo="danger" if final else "primary",
+                     ocultos={"destino": destino.estado, "revision": c.revision}) }}
+        {% endif %}
+      </div>
+      {% endfor %}
+    </div>
+    {% endif %}
+  </div>
+</section>
+
+{#- --- Datos ----------------------------------------------------------------------------- -#}
+<h2 class="h5">Datos de la convocatoria</h2>
+<form class="panel-formulario-ancho" method="post" action="/panel/convocatorias/{{ c.id }}">
+  {{ csrf_oculto(csrf) }}
+  {#- Revisión con la que se abrió la página: si otra persona guarda antes, la base ya
+      tiene otra y este guardado se rechaza con un aviso, en lugar de pisar sus cambios. -#}
+  <input type="hidden" name="revision" value="{{ revision }}">
+  {% set version_fija = c.estado != "borrador" %}
+  {% include "convocatorias/_campos.html" %}
+  <p class="small text-muted">El contenido académico, el plan de pago, los archivos y el grupo de WhatsApp se editan
+     en sus propias secciones (próximas etapas del panel). Hoy tiene {{ c.cantidad_modulos }}
+     {{ "módulo" if c.cantidad_modulos == 1 else "módulos" }} y {{ "un" if c.tiene_plan_de_pago else "ningún" }} plan de pago.</p>
+  {{ boton("Guardar cambios") }}
+</form>
+
+{#- --- Otras acciones ------------------------------------------------------------------------ -#}
+<hr class="my-4">
+<div class="d-flex flex-wrap gap-2">
+  {% if usuario.puede("duplicar_programa") %}
+  <form method="post" action="/panel/convocatorias/{{ c.id }}/duplicar">
+    {{ csrf_oculto(csrf) }}
+    {{ boton("Crear la siguiente versión", estilo="outline-primary") }}
+  </form>
+  {% endif %}
+  {% if ficha.se_puede_eliminar %}
+  {{ abrir_dialogo("eliminar", "Eliminar borrador") }}
+  {{ confirmar("eliminar", "Eliminar el borrador",
+               "Se borrarán la convocatoria, sus módulos y su plan de pago. No se puede deshacer.",
+               "/panel/convocatorias/%d/eliminar" % c.id, csrf, boton="Eliminar") }}
+  {% endif %}
+</div>
+{% endblock %}
