@@ -16,6 +16,7 @@ from app.adaptadores.entrada.http.archivos import crear_router_archivos
 from app.adaptadores.entrada.http.chat import crear_router_chat
 from app.adaptadores.entrada.http.diagnostico import crear_router_diagnostico
 from app.adaptadores.entrada.http.pagina import router as router_pagina
+from app.adaptadores.entrada.panel import instalar_panel
 from app.composicion import Componentes, construir, precalentar
 from app.configuracion import Configuracion, cargar_configuracion
 
@@ -79,6 +80,8 @@ def crear_app(config: Configuracion) -> FastAPI:
     aplicacion.include_router(crear_router_chat(componentes.chat, config.clave_prueba))
     aplicacion.include_router(router_pagina)
     aplicacion.include_router(crear_router_archivos(componentes.archivos, config.almacenamiento))
+    # Con HTTPS (producción) las cookies del panel son Secure y llevan el prefijo __Host-.
+    instalar_panel(aplicacion, cookies_seguras=config.url_publica.startswith("https://"))
     if not config.piloto_publico:
         aplicacion.include_router(
             crear_router_diagnostico(

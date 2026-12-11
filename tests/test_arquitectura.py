@@ -13,7 +13,8 @@ import pytest
 
 APP = Path(__file__).resolve().parent.parent / "app"
 
-TECNOLOGIAS = ("fastapi", "pydantic", "psycopg", "dotenv", "urllib", "uvicorn")
+TECNOLOGIAS = ("fastapi", "starlette", "pydantic", "psycopg", "dotenv", "urllib", "uvicorn",
+               "jinja2", "multipart", "argon2", "openpyxl", "httpx", "smtplib")
 
 # Capa → prefijos de import prohibidos.
 PROHIBIDOS = {
@@ -25,7 +26,14 @@ PROHIBIDOS = {
                            "fastapi"),
     "adaptadores/entrada": ("app.adaptadores.salida", "app.composicion", "app.main",
                             "psycopg"),
+    # Los dos adaptadores de entrada son independientes: el panel no usa el del chat
+    # ni el chat el del panel. Cada uno se puede cambiar sin tocar el otro.
+    "adaptadores/entrada/panel": ("app.adaptadores.entrada.http",),
+    "adaptadores/entrada/http": ("app.adaptadores.entrada.panel",),
 }
+
+# Carpetas que deben existir y tener código (evita que una prueba pase en vacío).
+CAPAS = (*PROHIBIDOS, "aplicacion/panel")
 
 
 def importaciones(archivo: Path) -> set[str]:
@@ -42,7 +50,7 @@ def importaciones(archivo: Path) -> set[str]:
 def casos():
     for capa, prohibidos in PROHIBIDOS.items():
         for archivo in sorted((APP / capa).rglob("*.py")):
-            yield pytest.param(archivo, prohibidos, id=str(archivo.relative_to(APP)))
+            yield pytest.param(archivo, prohibidos, id=f"{capa}:{archivo.relative_to(APP / capa)}")
 
 
 @pytest.mark.parametrize(("archivo", "prohibidos"), list(casos()))
@@ -57,5 +65,5 @@ def test_cada_capa_importa_solo_hacia_el_centro(archivo, prohibidos):
 
 def test_todas_las_capas_tienen_archivos():
     # Evita que la prueba anterior pase en vacío si se renombra una carpeta.
-    for capa in PROHIBIDOS:
+    for capa in CAPAS:
         assert list((APP / capa).rglob("*.py")), capa

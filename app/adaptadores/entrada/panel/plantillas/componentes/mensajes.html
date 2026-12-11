@@ -1,0 +1,13 @@
+{#- Zona de avisos. HTMX coloca aquí los errores de las solicitudes parciales
+    (errores.py responde con HX-Retarget: #mensajes). -#}
+{% macro alerta(texto, tipo="danger") -%}
+<div class="alert alert-{{ tipo }}" role="alert">{{ texto }}</div>
+{%- endmacro %}
+
+{% macro mensajes(lista) -%}
+<div id="mensajes" aria-live="polite">
+  {%- for mensaje in lista %}
+  {{ alerta(mensaje.texto, mensaje.tipo) }}
+  {%- endfor %}
+</div>
+{%- endmacro %}

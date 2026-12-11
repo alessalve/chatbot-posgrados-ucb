@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% from "componentes/formulario.html" import campo, csrf_oculto, boton %}
+{% block titulo %}Ingresar{% endblock %}
+{% block contenido %}
+<div class="panel-ingreso">
+  <h1 class="h4 mb-3">Ingresar al panel</h1>
+  <form method="post" action="/panel/ingresar">
+    {{ csrf_oculto(csrf) }}
+    {{ campo("correo", "Correo institucional", tipo="email", requerido=True, autocompletar="username") }}
+    {{ campo("contrasena", "Contraseña", tipo="password", requerido=True, autocompletar="current-password") }}
+    {{ boton("Ingresar") }}
+  </form>
+</div>
+{% endblock %}

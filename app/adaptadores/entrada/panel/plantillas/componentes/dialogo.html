@@ -1,0 +1,21 @@
+{#- Confirmación antes de una acción irreversible (eliminar, retirar).
+    Usa el elemento <dialog> del navegador; panel.js lo abre y lo cierra. -#}
+{% from "componentes/formulario.html" import csrf_oculto %}
+
+{% macro abrir_dialogo(id, texto, estilo="outline-danger") -%}
+<button class="btn btn-sm btn-{{ estilo }}" type="button" data-abrir-dialogo="{{ id }}">{{ texto }}</button>
+{%- endmacro %}
+
+{% macro confirmar(id, titulo, mensaje, accion, csrf, boton="Eliminar") -%}
+<dialog id="{{ id }}" class="panel-dialogo" aria-labelledby="{{ id }}-titulo">
+  <form method="post" action="{{ accion }}">
+    {{ csrf_oculto(csrf) }}
+    <h2 class="h5" id="{{ id }}-titulo">{{ titulo }}</h2>
+    <p>{{ mensaje }}</p>
+    <div class="d-flex justify-content-end gap-2">
+      <button class="btn btn-secondary" type="button" data-cerrar-dialogo>Cancelar</button>
+      <button class="btn btn-danger" type="submit">{{ boton }}</button>
+    </div>
+  </form>
+</dialog>
+{%- endmacro %}

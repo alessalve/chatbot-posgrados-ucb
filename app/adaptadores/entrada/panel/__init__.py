@@ -1,0 +1,31 @@
+"""Adaptador de entrada del panel administrativo.
+
+Igual que el chat web, solo traduce HTTP en llamadas a casos de uso: las reglas
+están en el dominio y los permisos se comprueban en la aplicación.
+"""
+
+from pathlib import Path
+
+from fastapi import FastAPI
+from fastapi.staticfiles import StaticFiles
+
+from app.adaptadores.entrada.panel.errores import registrar_errores
+from app.adaptadores.entrada.panel.rutas.acceso import crear_router_acceso
+from app.adaptadores.entrada.panel.seguridad import CabecerasDelPanel
+from app.adaptadores.entrada.panel.sesion import CookiesDelPanel, ProteccionCsrf
+from app.adaptadores.entrada.panel.vistas import Vistas
+
+CARPETA_ESTATICOS = Path(__file__).resolve().parent / "estaticos"
+
+
+def instalar_panel(aplicacion: FastAPI, *, cookies_seguras: bool) -> None:
+    """Agrega al backend las rutas, los estáticos, las cabeceras y los errores del panel.
+
+    `cookies_seguras` es True cuando el sitio se publica con HTTPS."""
+    vistas = Vistas(ProteccionCsrf(CookiesDelPanel(cookies_seguras)))
+    aplicacion.add_middleware(CabecerasDelPanel)
+    registrar_errores(aplicacion, vistas)
+    aplicacion.mount(
+        "/panel/estaticos", StaticFiles(directory=CARPETA_ESTATICOS), name="panel_estaticos"
+    )
+    aplicacion.include_router(crear_router_acceso(vistas))

@@ -1,0 +1,24 @@
+{#- Piezas de formulario reutilizables. El error de cada campo se muestra junto a él. -#}
+{% macro csrf_oculto(csrf) -%}
+<input type="hidden" name="csrf" value="{{ csrf }}">
+{%- endmacro %}
+
+{% macro campo(nombre, etiqueta, tipo="text", valor="", error=None, requerido=False, ayuda=None, autocompletar=None) -%}
+<div class="mb-3">
+  <label class="form-label" for="campo-{{ nombre }}">{{ etiqueta }}</label>
+  <input class="form-control{% if error %} is-invalid{% endif %}" id="campo-{{ nombre }}" name="{{ nombre }}" type="{{ tipo }}" value="{{ valor }}"
+         {%- if requerido %} required{% endif %}
+         {%- if autocompletar %} autocomplete="{{ autocompletar }}"{% endif %}
+         {%- if ayuda %} aria-describedby="ayuda-{{ nombre }}"{% endif %}>
+  {%- if ayuda %}
+  <div class="form-text" id="ayuda-{{ nombre }}">{{ ayuda }}</div>
+  {%- endif %}
+  {%- if error %}
+  <div class="invalid-feedback">{{ error }}</div>
+  {%- endif %}
+</div>
+{%- endmacro %}
+
+{% macro boton(texto, estilo="primary", tipo="submit") -%}
+<button class="btn btn-{{ estilo }}" type="{{ tipo }}">{{ texto }}</button>
+{%- endmacro %}

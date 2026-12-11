@@ -1,0 +1,40 @@
+{#- Plantilla base del panel. Sin scripts ni estilos en línea: la política de
+    contenido (seguridad.py) solo permite archivos del propio servidor. -#}
+{%- from "componentes/mensajes.html" import mensajes as zona_de_mensajes -%}
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  {#- Configuración de HTMX: sin estilos inyectados ni eval() (lo exige la política de
+      contenido) y con los errores 4xx también colocados en la página. -#}
+  <meta name="htmx-config" content='{"includeIndicatorStyles": false, "allowEval": false, "allowScriptTags": false, "responseHandling": [{"code": "204", "swap": false}, {"code": "[23]..", "swap": true}, {"code": "4..", "swap": true, "error": true}, {"code": "...", "swap": false, "error": true}]}'>
+  <title>{% block titulo %}Panel{% endblock %} · Posgrados UCB</title>
+  <link rel="stylesheet" href="/panel/estaticos/bootstrap.min.css">
+  <link rel="stylesheet" href="/panel/estaticos/panel.css">
+  <script src="/panel/estaticos/htmx.min.js" defer></script>
+  <script src="/panel/estaticos/panel.js" defer></script>
+</head>
+{#- hx-headers: HTMX envía el token CSRF en cada solicitud que hace. -#}
+<body hx-headers='{"X-CSRF-Token": "{{ csrf }}"}'>
+  <header class="navbar navbar-dark bg-primary px-3">
+    <span class="navbar-brand mb-0 h1">Posgrados UCB · Panel administrativo</span>
+    {% block usuario %}{% endblock %}
+  </header>
+  <div class="panel-cuerpo">
+    {% if menu %}
+    <nav class="panel-menu bg-light border-end" aria-label="Secciones">
+      <ul class="nav flex-column py-3">
+        {% for opcion in menu %}
+        <li class="nav-item"><a class="nav-link{% if opcion.activa %} active{% endif %}" href="{{ opcion.url }}">{{ opcion.etiqueta }}</a></li>
+        {% endfor %}
+      </ul>
+    </nav>
+    {% endif %}
+    <main class="panel-contenido p-4">
+      {{ zona_de_mensajes(mensajes) }}
+      {% block contenido %}{% endblock %}
+    </main>
+  </div>
+</body>
+</html>
