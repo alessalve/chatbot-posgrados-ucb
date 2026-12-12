@@ -128,19 +128,26 @@ class InscripcionPostgres:
                     (convocatoria_id,),
                 ).fetchall()
 
-            with conexion.cursor(row_factory=class_row(RequisitoDocumento)) as cursor:
-                requisitos = cursor.execute(
-                    """
-                    SELECT documento, detalle, indispensable, plazo_entrega
-                    FROM requisitos_inscripcion
-                    WHERE tipo_programa_id IS NOT DISTINCT FROM (
-                        SELECT max(tipo_programa_id) FROM requisitos_inscripcion
-                        WHERE tipo_programa_id = %s
-                    )
-                    ORDER BY id
-                    """,
-                    (tipo_programa_id,),
-                ).fetchall()
+            # Con la plantilla de cada requisito, si está vigente (etapa 6): el chat la adjunta.
+            filas = conexion.execute(
+                """
+                SELECT r.documento, r.detalle, r.indispensable, r.plazo_entrega,
+                       a.id, a.titulo, a.nombre_archivo, a.tipo_mime, a.tamano_bytes
+                FROM requisitos_inscripcion r
+                LEFT JOIN archivos a ON a.id = r.archivo_id AND a.vigente AND a.tipo = 'plantilla'
+                WHERE r.tipo_programa_id IS NOT DISTINCT FROM (
+                    SELECT max(tipo_programa_id) FROM requisitos_inscripcion
+                    WHERE tipo_programa_id = %s
+                )
+                ORDER BY r.id
+                """,
+                (tipo_programa_id,),
+            ).fetchall()
+            requisitos = [RequisitoDocumento(documento, detalle, indispensable, plazo, titulo)
+                          for documento, detalle, indispensable, plazo, _, titulo, *_ in filas]
+            plantillas = tuple(dict.fromkeys(
+                Adjunto(titulo, nombre, mime, tamano, f"{self.url_archivos}/{archivo_id}")
+                for *_, archivo_id, titulo, nombre, mime, tamano in filas if archivo_id is not None))
 
         return DatosInscripcion(
             estado_oferta=estado,
@@ -158,6 +165,7 @@ class InscripcionPostgres:
             normas=normas,
             contacto=elegir_contacto(carrera, responsable, responsable_telefono,
                                      coordinador, coordinador_telefono),
+            plantillas=plantillas,
         )
 
     def buscar_titulacion(self) -> DatosTitulacion:

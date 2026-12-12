@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "componentes/formulario.html" import csrf_oculto, boton, campo, texto_largo %}
+{% from "componentes/formulario.html" import csrf_oculto, boton, campo, seleccion, texto_largo %}
 {% from "componentes/dialogo.html" import abrir_dialogo, confirmar %}
 {% block titulo %}{{ requisito.datos.documento if requisito else "Agregar requisito" }}{% endblock %}
 {% block contenido %}
@@ -19,6 +19,9 @@
   </div>
   {{ campo("plazo_entrega", "Plazo de entrega (opcional)", valor=texto.plazo_entrega,
            ayuda="Solo si no es indispensable; por ejemplo: hasta el inicio de clases") }}
+  {{ seleccion("plantilla", "Plantilla para descargar (opcional)", plantillas, valor=texto.plantilla,
+               vacia="Ninguna") }}
+  <p class="form-text mt-n2">El chat la envía junto con los requisitos. Las plantillas se suben en <a href="/panel/archivos">Archivos</a>.</p>
   {{ boton("Guardar cambios" if requisito else "Agregar") }}
 </form>
 {% if requisito %}

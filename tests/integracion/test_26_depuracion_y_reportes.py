@@ -110,8 +110,9 @@ def test_solo_se_envia_con_inscripcion_vigente_grupo_activo_y_consentimiento(bd)
         "INSERT INTO inscripciones (interesado_id, convocatoria_id, perfil_id, confirmado_por) "
         "VALUES (%s, %s, (SELECT id FROM perfiles_postulante WHERE codigo = 'alumni'), %s) RETURNING id",
         (id_persona, id_conv, coordinador)).fetchone()[0]
+    # Migración 29: el grupo debe ser una invitación de WhatsApp con código de 10 a 64 caracteres.
     grupo = bd.execute("INSERT INTO enlaces (convocatoria_id, tipo, url) VALUES (%s, 'grupo_estudiantes', "
-                       "'https://chat.whatsapp.com/prueba26') RETURNING id", (id_conv,)).fetchone()[0]
+                       "'https://chat.whatsapp.com/PruebaGrupo26') RETURNING id", (id_conv,)).fetchone()[0]
     envio = bd.execute("INSERT INTO envios_invitacion (convocatoria_id, inscripcion_id, enlace_id) "
                        "VALUES (%s, %s, %s) RETURNING id", (id_conv, inscripcion, grupo)).fetchone()[0]
 

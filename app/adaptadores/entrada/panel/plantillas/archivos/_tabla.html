@@ -1,0 +1,91 @@
+{#- Tabla de archivos vigentes con ver, reemplazar y retirar. Sin JavaScript: el formulario
+    de reemplazo se despliega con <details>. `usos`: archivo → requisitos que lo adjuntan. -#}
+{% from "componentes/formulario.html" import csrf_oculto %}
+{% from "componentes/dialogo.html" import abrir_dialogo, confirmar %}
+
+{% macro tabla_vigentes(lista, csrf, tipos, mostrar_tamano, usos={}) -%}
+<div class="table-responsive">
+<table class="table align-middle">
+  <thead><tr><th>Tipo</th><th>Título (así lo nombra el chat)</th><th>Archivo</th><th>Subido</th><th></th></tr></thead>
+  <tbody>
+  {% for a in lista %}
+    <tr>
+      <td>{{ tipos[a.tipo].nombre }}</td>
+      <td>{{ a.titulo }}
+        {% if usos.get(a.id) %}<br><span class="small text-muted">Se adjunta con: {{ usos[a.id] | join(", ") }}</span>
+        {% elif a.tipo == "plantilla" %}<br><span class="small text-muted">No está ligada a ningún requisito: el chat todavía no la envía.</span>{% endif %}
+      </td>
+      <td><a href="/panel/archivos/{{ a.id }}" target="_blank" rel="noopener">{{ a.nombre_archivo }}</a>
+        <br><span class="small text-muted">{{ mostrar_tamano(a.tamano_bytes) }}</span></td>
+      <td class="small">{{ a.subido_en | fecha_hora }}</td>
+      <td class="text-end">
+        <details class="mb-2">
+          <summary class="btn btn-sm btn-outline-primary">Reemplazar</summary>
+          <form class="mt-2 text-start" method="post" action="/panel/archivos/{{ a.id }}/reemplazar" enctype="multipart/form-data">
+            {{ csrf_oculto(csrf) }}
+            <label class="form-label small" for="titulo-{{ a.id }}">Título</label>
+            <input class="form-control form-control-sm mb-2" id="titulo-{{ a.id }}" name="titulo" value="{{ a.titulo }}" required>
+            <label class="form-label small" for="archivo-{{ a.id }}">Archivo nuevo</label>
+            <input class="form-control form-control-sm mb-2" id="archivo-{{ a.id }}" name="archivo" type="file" required>
+            <button class="btn btn-sm btn-primary" type="submit">Subir y reemplazar</button>
+          </form>
+        </details>
+        {% if a.tipo != "qr_pago" %}
+        {{ abrir_dialogo("retirar-" ~ a.id, "Retirar") }}
+        {{ confirmar("retirar-" ~ a.id, "Retirar «" ~ a.titulo ~ "»",
+                     "El chat dejará de enviarlo desde la siguiente consulta. El archivo no se borra: se conserva en el servidor.",
+                     "/panel/archivos/%d/retirar" % a.id, csrf, boton="Retirar") }}
+        {% endif %}
+      </td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{%- endmacro %}
+
+{% macro lista_retirados(lista, tipos) -%}
+{% if lista %}
+<details class="mt-3">
+  <summary class="small text-muted">Retirados ({{ lista | length }}): el chat ya no los envía; se conservan en el servidor</summary>
+  <ul class="small mt-2">
+    {% for a in lista %}
+    <li>{{ tipos[a.tipo].nombre }} · <a href="/panel/archivos/{{ a.id }}" target="_blank" rel="noopener">{{ a.titulo }}</a>
+      · subido el {{ a.subido_en | fecha_hora }}</li>
+    {% endfor %}
+  </ul>
+  <p class="small text-muted">Para volver a publicar uno, súbelo de nuevo: el panel reconoce el mismo archivo y no guarda una copia.</p>
+</details>
+{% endif %}
+{%- endmacro %}
+
+{#- Formulario para subir un archivo nuevo. -#}
+{% macro formulario_subida(accion, csrf, opciones_tipo, texto, formatos, tamano_maximo) -%}
+<form class="panel-formulario" method="post" action="{{ accion }}" enctype="multipart/form-data">
+  {{ csrf_oculto(csrf) }}
+  <div class="mb-3">
+    <label class="form-label" for="campo-tipo">Tipo</label>
+    <select class="form-select" id="campo-tipo" name="tipo">
+      {% for clave, nombre in opciones_tipo %}
+      <option value="{{ clave }}"{% if clave == texto.tipo %} selected{% endif %}>{{ nombre }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="mb-3">
+    <label class="form-label" for="campo-titulo">Título</label>
+    <input class="form-control" id="campo-titulo" name="titulo" value="{{ texto.titulo }}" required
+           aria-describedby="ayuda-titulo">
+    <div class="form-text" id="ayuda-titulo">El chat lo nombra así al enviarlo; por ejemplo: Brochure del diplomado, versión 5.</div>
+  </div>
+  <div class="mb-3">
+    <label class="form-label" for="campo-archivo">Archivo</label>
+    <input class="form-control" id="campo-archivo" name="archivo" type="file" required accept=".pdf,.png,.jpg,.jpeg"
+           aria-describedby="ayuda-archivo">
+    <div class="form-text" id="ayuda-archivo">
+      Hasta {{ tamano_maximo }}. {% for nombre, admitidos in formatos %}{{ nombre }}: {{ admitidos }}{{ "; " if not loop.last else "." }}{% endfor %}
+      El panel revisa el contenido, no solo la extensión.
+    </div>
+  </div>
+  <button class="btn btn-primary" type="submit">Subir</button>
+</form>
+{%- endmacro %}

@@ -57,8 +57,11 @@ def test_el_pago_al_contado_es_para_todos_los_perfiles(bd):
 )
 def test_alcance_de_cada_tipo_de_enlace(bd, tipo, con_convocatoria, rechazado):
     convocatoria = bd.execute("SELECT id FROM convocatorias LIMIT 1").fetchone()[0] if con_convocatoria else None
-    assert rechaza(bd, "INSERT INTO enlaces (convocatoria_id, tipo, url) VALUES (%s, %s, 'https://ejemplo.test')",
-                   (convocatoria, tipo)) == rechazado
+    # Migración 29: el grupo debe ser una invitación de WhatsApp; aquí se prueba solo el
+    # alcance, así que el grupo usa una invitación con forma válida.
+    url = "https://chat.whatsapp.com/PruebaAlcance13" if tipo == "grupo_estudiantes" else "https://ejemplo.test"
+    assert rechaza(bd, "INSERT INTO enlaces (convocatoria_id, tipo, url) VALUES (%s, %s, %s)",
+                   (convocatoria, tipo, url)) == rechazado
 
 
 def test_el_formulario_institucional_es_el_unico(bd):

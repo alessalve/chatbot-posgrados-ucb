@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% from "componentes/formulario.html" import csrf_oculto, boton, campo %}
+{% from "componentes/dialogo.html" import abrir_dialogo, confirmar %}
+{% from "archivos/_tabla.html" import tabla_vigentes, lista_retirados, formulario_subida %}
+{% block titulo %}Archivos · {{ c.programa }} · versión {{ c.datos.numero_version }}{% endblock %}
+{% block contenido %}
+<p><a href="/panel/convocatorias/{{ c.id }}">← {{ c.programa }} · versión {{ c.datos.numero_version }}</a></p>
+<h1 class="h3 mb-1">Archivos y grupo de WhatsApp</h1>
+<p class="text-muted">{{ c.programa }} · versión {{ c.datos.numero_version }} ·
+  <span class="badge panel-estado-{{ c.estado }}">{{ estados[c.estado] }}</span></p>
+
+{#- --- Material informativo -------------------------------------------------------------- -#}
+<section class="mb-5" aria-labelledby="titulo-material">
+  <h2 class="h5" id="titulo-material">Material informativo</h2>
+  <p class="small text-muted">El chat envía estos archivos a quien pide el brochure o más información del programa.
+    Hay un solo brochure y un solo afiche vigentes: subir otro reemplaza al anterior.</p>
+  {% if p.vigentes %}
+  {{ tabla_vigentes(p.vigentes, csrf, tipos, mostrar_tamano) }}
+  {% else %}
+  <p class="text-muted">Esta convocatoria no tiene material: si alguien pide el brochure, el chat le da el contacto del programa.</p>
+  {% endif %}
+  {{ lista_retirados(p.retirados, tipos) }}
+
+  <h3 class="h6 mt-4">Subir un archivo</h3>
+  {{ formulario_subida("/panel/convocatorias/%d/archivos" % c.id, csrf, opciones_tipo, texto, formatos, tamano_maximo) }}
+</section>
+
+{#- --- Grupo de WhatsApp ------------------------------------------------------------------- -#}
+<section class="card mb-4" aria-labelledby="titulo-grupo">
+  <div class="card-body">
+    <h2 class="h5" id="titulo-grupo">Grupo de WhatsApp de estudiantes (opcional)</h2>
+    <p class="small text-muted">Si la coordinación crea un grupo para esta versión, pega aquí su enlace de invitación.
+      El chat no lo comparte con nadie: se envía solo a los inscritos que aceptan recibirlo, desde «Invitaciones».</p>
+    <form class="panel-formulario" method="post" action="/panel/convocatorias/{{ c.id }}/grupo">
+      {{ csrf_oculto(csrf) }}
+      {{ campo("url", "Enlace de invitación", valor=texto.url, tipo="url", requerido=True,
+               ayuda="En WhatsApp: Info del grupo → Invitar mediante enlace. Tiene la forma https://chat.whatsapp.com/…") }}
+      {{ boton("Guardar enlace" if not p.grupo else "Cambiar enlace") }}
+    </form>
+    {% if p.grupo %}
+    <div class="mt-3">
+      {{ abrir_dialogo("retirar-grupo", "Retirar el enlace") }}
+      {{ confirmar("retirar-grupo", "Retirar el enlace del grupo",
+                   "Ya no se enviará a los inscritos. El enlace no se borra: queda registrado, porque los envíos ya hechos lo usan.",
+                   "/panel/convocatorias/%d/grupo/retirar" % c.id, csrf, boton="Retirar") }}
+    </div>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}

@@ -67,7 +67,7 @@ class RequisitosPostgres:
         self.conexion = conexion
 
     CONSULTA = """
-        SELECT id, tipo_programa_id, documento, detalle, plazo_entrega, indispensable
+        SELECT id, tipo_programa_id, documento, detalle, plazo_entrega, indispensable, archivo_id
         FROM requisitos_inscripcion
         WHERE {condicion}
         ORDER BY id
@@ -75,8 +75,8 @@ class RequisitosPostgres:
 
     @staticmethod
     def _requisito(fila) -> RequisitoGuardado:
-        id_, tipo, documento, detalle, plazo, indispensable = fila
-        return RequisitoGuardado(id_, tipo, DatosRequisito(documento, detalle, plazo, indispensable))
+        id_, tipo, documento, detalle, plazo, indispensable, archivo_id = fila
+        return RequisitoGuardado(id_, tipo, DatosRequisito(documento, detalle, plazo, indispensable, archivo_id))
 
     def listar(self, tipo_programa_id: int | None) -> list[RequisitoGuardado]:
         return [self._requisito(f) for f in self.conexion.execute(
@@ -96,14 +96,16 @@ class RequisitosPostgres:
 
     def crear(self, tipo_programa_id: int | None, datos: DatosRequisito) -> int:
         return self.conexion.execute(
-            "INSERT INTO requisitos_inscripcion (tipo_programa_id, documento, detalle, plazo_entrega, indispensable) "
-            "VALUES (%s, %s, %s, %s, %s) RETURNING id",
-            (tipo_programa_id, datos.documento, datos.detalle, datos.plazo_entrega, datos.indispensable)).fetchone()[0]
+            "INSERT INTO requisitos_inscripcion (tipo_programa_id, documento, detalle, plazo_entrega, indispensable, "
+            "archivo_id) VALUES (%s, %s, %s, %s, %s, %s) RETURNING id",
+            (tipo_programa_id, datos.documento, datos.detalle, datos.plazo_entrega, datos.indispensable,
+             datos.archivo_id)).fetchone()[0]
 
     def actualizar(self, requisito_id: int, datos: DatosRequisito) -> None:
         self.conexion.execute(
-            "UPDATE requisitos_inscripcion SET documento = %s, detalle = %s, plazo_entrega = %s, indispensable = %s "
-            "WHERE id = %s", (datos.documento, datos.detalle, datos.plazo_entrega, datos.indispensable, requisito_id))
+            "UPDATE requisitos_inscripcion SET documento = %s, detalle = %s, plazo_entrega = %s, indispensable = %s, "
+            "archivo_id = %s WHERE id = %s",
+            (datos.documento, datos.detalle, datos.plazo_entrega, datos.indispensable, datos.archivo_id, requisito_id))
 
     def eliminar(self, requisito_id: int) -> None:
         self.conexion.execute("DELETE FROM requisitos_inscripcion WHERE id = %s", (requisito_id,))
@@ -224,6 +226,10 @@ class CatalogosInscripcionPostgres:
 
     def carreras(self) -> list[tuple[int, str]]:
         return [tuple(f) for f in self.conexion.execute("SELECT id, nombre FROM carreras ORDER BY id").fetchall()]
+
+    def plantillas(self) -> list[tuple[int, str]]:
+        return [tuple(f) for f in self.conexion.execute(
+            "SELECT id, titulo FROM archivos WHERE tipo = 'plantilla' AND vigente ORDER BY titulo, id").fetchall()]
 
 
 class UnidadDeTrabajoInscripcionPostgres(UnidadDeTrabajoPostgres):

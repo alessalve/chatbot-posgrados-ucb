@@ -52,6 +52,7 @@
     ({{ c.cantidad_modulos }} {{ "módulo" if c.cantidad_modulos == 1 else "módulos" }})</a>
   <a class="btn btn-outline-primary" href="/panel/convocatorias/{{ c.id }}/plan">Plan de pago
     ({{ "registrado" if c.tiene_plan_de_pago else "falta" }})</a>
+  <a class="btn btn-outline-primary" href="/panel/convocatorias/{{ c.id }}/archivos">Archivos y grupo de WhatsApp</a>
 </p>
 
 {#- --- Datos ----------------------------------------------------------------------------- -#}
@@ -63,7 +64,6 @@
   <input type="hidden" name="revision" value="{{ revision }}">
   {% set version_fija = c.estado != "borrador" %}
   {% include "convocatorias/_campos.html" %}
-  <p class="small text-muted">Los archivos y el grupo de WhatsApp se editan en sus propias secciones (próximas etapas del panel).</p>
   {{ boton("Guardar cambios") }}
 </form>
 

@@ -7,8 +7,8 @@
   <h1 class="h3 mb-0">Medios de pago</h1>
   <a class="btn btn-primary" href="/panel/medios-pago/nuevo">Registrar cuenta</a>
 </div>
-<p class="text-muted small">Valen para todos los programas. El chat ofrece las cuentas habilitadas cuando alguien pregunta cómo pagar.
-  El QR de pago se agregará con la sección de archivos.</p>
+<p class="text-muted small">Valen para todos los programas. El chat ofrece las cuentas habilitadas cuando alguien pregunta cómo pagar,
+  y envía la imagen de cada QR habilitado.</p>
 
 {% if medios %}
 <div class="table-responsive">
@@ -21,7 +21,7 @@
       <td>{{ m.cuenta.banco }} · cuenta {{ m.cuenta.tipo_cuenta | lower }} N.º {{ m.cuenta.numero_cuenta }}<br>
         <span class="small text-muted">A nombre de {{ m.cuenta.titular }}{% if m.cuenta.nit %} · NIT {{ m.cuenta.nit }}{% endif %}</span></td>
       {% else %}
-      <td>QR de pago</td>
+      <td>QR de pago · <a href="/panel/archivos/{{ m.archivo_id }}" target="_blank" rel="noopener">ver imagen</a></td>
       {% endif %}
       <td>{{ "Habilitada" if m.habilitado else "Deshabilitada" }}</td>
       <td class="text-end">
@@ -38,6 +38,29 @@
         {{ confirmar("eliminar-" ~ m.id, "Eliminar la cuenta",
                      "El chat dejará de ofrecerla y se borrarán sus datos. Si solo quieres dejar de ofrecerla por un tiempo, deshabilítala. No se puede deshacer.",
                      "/panel/medios-pago/%d/eliminar" % m.id, csrf) }}
+        {% else %}
+        <div class="d-flex gap-2 justify-content-end flex-wrap align-items-start">
+          <details>
+            <summary class="btn btn-sm btn-outline-primary">Reemplazar imagen</summary>
+            <form class="mt-2 text-start" method="post" action="/panel/archivos/{{ m.archivo_id }}/reemplazar" enctype="multipart/form-data">
+              {{ csrf_oculto(csrf) }}
+              <label class="form-label small" for="titulo-qr-{{ m.id }}">Título</label>
+              <input class="form-control form-control-sm mb-2" id="titulo-qr-{{ m.id }}" name="titulo" value="QR de pago" required>
+              <label class="form-label small" for="archivo-qr-{{ m.id }}">Imagen nueva (PNG o JPEG)</label>
+              <input class="form-control form-control-sm mb-2" id="archivo-qr-{{ m.id }}" name="archivo" type="file" accept=".png,.jpg,.jpeg" required>
+              <button class="btn btn-sm btn-primary" type="submit">Subir y reemplazar</button>
+            </form>
+          </details>
+          <form method="post" action="/panel/medios-pago/{{ m.id }}/habilitar">
+            {{ csrf_oculto(csrf) }}
+            <input type="hidden" name="habilitado" value="{{ '' if m.habilitado else 'si' }}">
+            <button class="btn btn-sm btn-outline-secondary" type="submit">{{ "Deshabilitar" if m.habilitado else "Habilitar" }}</button>
+          </form>
+          {{ abrir_dialogo("eliminar-" ~ m.id, "Eliminar") }}
+        </div>
+        {{ confirmar("eliminar-" ~ m.id, "Eliminar el QR",
+                     "El chat dejará de enviarlo. La imagen no se borra: queda como archivo retirado. Si solo quieres dejar de ofrecerlo por un tiempo, deshabilítalo.",
+                     "/panel/medios-pago/%d/qr/eliminar" % m.id, csrf) }}
         {% endif %}
       </td>
     </tr>
@@ -48,4 +71,23 @@
 {% else %}
 <p class="text-muted">No hay medios de pago: el chat no puede decir cómo pagar.</p>
 {% endif %}
+
+<section class="card mt-4" aria-labelledby="titulo-qr">
+  <div class="card-body">
+    <h2 class="h5" id="titulo-qr">Registrar un QR de pago</h2>
+    <form class="panel-formulario" method="post" action="/panel/medios-pago/qr" enctype="multipart/form-data">
+      {{ csrf_oculto(csrf) }}
+      <div class="mb-3">
+        <label class="form-label" for="campo-titulo-qr">Título</label>
+        <input class="form-control" id="campo-titulo-qr" name="titulo" value="QR de pago" required aria-describedby="ayuda-titulo-qr">
+        <div class="form-text" id="ayuda-titulo-qr">El chat lo nombra así; por ejemplo: QR de pago de la Universidad.</div>
+      </div>
+      <div class="mb-3">
+        <label class="form-label" for="campo-archivo-qr">Imagen del QR (PNG o JPEG)</label>
+        <input class="form-control" id="campo-archivo-qr" name="archivo" type="file" accept=".png,.jpg,.jpeg" required>
+      </div>
+      <button class="btn btn-primary" type="submit">Registrar QR</button>
+    </form>
+  </div>
+</section>
 {% endblock %}

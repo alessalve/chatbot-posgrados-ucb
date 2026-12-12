@@ -55,6 +55,7 @@ TITULOS = {
     404: "No se encontró",
     405: "Operación no disponible",
     409: "Cambios simultáneos",
+    413: "Archivo demasiado grande",
     422: "Revisa los datos",
     429: "Espera un momento",
 }

@@ -43,6 +43,7 @@ class RequisitoDocumento:
     detalle: str | None
     indispensable: bool
     plazo_entrega: str | None = None
+    plantilla: str | None = None  # título de la plantilla que el chat adjunta (etapa 6)
 
 
 def requisitos_por_condicion(

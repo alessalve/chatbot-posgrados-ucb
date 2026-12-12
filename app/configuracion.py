@@ -44,6 +44,7 @@ class Configuracion:
     # del repositorio y dirección con la que el chat arma los enlaces.
     almacenamiento: Path
     url_publica: str
+    archivos_tamano_maximo: int  # bytes; los archivos que se suben desde el panel (etapa 6)
     # Panel: dominios de correo a los que se puede dar acceso (decisión del 11/12/2026:
     # solo ucb.edu.bo) y servidor de correo para los enlaces de activación. Sin
     # SMTP_SERVIDOR, los correos se escriben en la consola (solo para desarrollo).
@@ -95,6 +96,7 @@ def cargar_configuracion(raiz: Path = RAIZ) -> Configuracion:
         piloto_publico=activado("PILOTO_PUBLICO", "false"),
         almacenamiento=raiz / texto("ALMACENAMIENTO", "almacenamiento"),  # relativo a la raíz
         url_publica=texto("URL_PUBLICA", "http://127.0.0.1:8000").rstrip("/"),
+        archivos_tamano_maximo=int(float(texto("ARCHIVOS_TAMANO_MAXIMO_MB", "10")) * 1024 * 1024),
         panel_dominios_correo=frozenset(
             dominio.strip().lower().lstrip("@")
             for dominio in texto("PANEL_DOMINIOS_CORREO", "ucb.edu.bo").split(",")

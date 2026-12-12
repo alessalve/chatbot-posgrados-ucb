@@ -43,6 +43,8 @@ MENU = (
     OpcionMenu("Titulación", "/panel/titulacion", "gestionar_configuracion"),
     OpcionMenu("Perfiles", "/panel/perfiles", "gestionar_configuracion"),
     OpcionMenu("Contactos", "/panel/contactos", "gestionar_configuracion"),
+    OpcionMenu("Archivos", "/panel/archivos", "gestionar_configuracion"),
+    OpcionMenu("Enlaces", "/panel/enlaces", "gestionar_configuracion"),
     OpcionMenu("Asignaciones", "/panel/asignaciones", "gestionar_asignaciones"),
     OpcionMenu("Usuarios", "/panel/usuarios", "gestionar_usuarios"),
 )

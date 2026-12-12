@@ -110,7 +110,9 @@ def test_los_medios_de_pago_son_solo_del_coordinador(panel):
 
 def test_un_qr_no_se_edita_como_cuenta(panel):
     panel.base.estado.medios[99] = {"tipo": "qr", "cuenta": None, "habilitado": True}
-    with pytest.raises(ReglaIncumplida, match="sección de archivos"):
+    # Desde la etapa 6 el QR tiene sus propias operaciones (ServiciosQrPago); antes el
+    # mensaje remitía a «la sección de archivos», que todavía no existía.
+    with pytest.raises(ReglaIncumplida, match="es un QR: se reemplaza o se elimina"):
         panel.medios_pago.editar(panel.coord, 99, CuentaBancaria("B", "Corriente", "1", "T"))
     with pytest.raises(NoEncontrado):
         panel.medios_pago.cuenta(panel.coord, 12345)

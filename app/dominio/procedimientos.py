@@ -79,6 +79,10 @@ class DatosRequisito:
     detalle: str | None = None
     plazo_entrega: str | None = None
     indispensable: bool = False
+    # Plantilla que el chat adjunta con este requisito (etapa 6); por ejemplo, el
+    # formulario de titulación vía diplomado. Que sea una plantilla vigente lo comprueba
+    # el caso de uso, que ve la base.
+    archivo_id: int | None = None
 
     def validados(self) -> "DatosRequisito":
         documento = _texto(self.documento, "Documento", LONGITUD_MAXIMA_TEXTO_CORTO)
@@ -88,7 +92,8 @@ class DatosRequisito:
         if self.indispensable and plazo:
             raise ReglaIncumplida("Un documento indispensable se entrega con la inscripción: no lleva plazo. "
                                   "Borra el plazo o desmarca «Indispensable».")
-        return DatosRequisito(documento, _texto(self.detalle, "Detalle"), plazo, self.indispensable)
+        return DatosRequisito(documento, _texto(self.detalle, "Detalle"), plazo, self.indispensable,
+                              self.archivo_id)
 
 
 @dataclass(frozen=True)

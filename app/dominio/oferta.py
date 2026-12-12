@@ -33,7 +33,7 @@ ETIQUETAS_ESTADO: dict[EstadoOferta, str] = {
 # describe el programa, no cómo inscribirse, cuánto cuesta ni cuándo son las clases.
 TEMAS_BASICOS = frozenset({
     "informacion_general", "objetivo", "perfil_egreso", "publico_objetivo", "malla", "duracion",
-    "contenido", "certificado", "titulacion", "programas", "atencion_humana",
+    "contenido", "certificado", "titulacion", "programas", "atencion_humana", "material",
     "registrar_interes", "despedida",
 })
 

@@ -161,8 +161,10 @@ def _medio(unidad: UnidadDeTrabajoPagos, medio_id: int) -> MedioDePago:
 def _cuenta(unidad: UnidadDeTrabajoPagos, medio_id: int) -> MedioDePago:
     medio = _medio(unidad, medio_id)
     if medio.tipo != "cuenta_bancaria":
-        # El QR es un archivo: se gestiona con los archivos (etapa 6).
-        raise ReglaIncumplida("Este medio de pago es un QR: se gestiona en la sección de archivos.")
+        # El QR es una imagen: se reemplaza o se elimina con sus propias operaciones
+        # (aplicacion/panel/archivos.py, ServiciosQrPago, etapa 6).
+        raise ReglaIncumplida("Este medio de pago es un QR: se reemplaza o se elimina con sus botones "
+                              "en «Medios de pago».")
     return medio
 
 

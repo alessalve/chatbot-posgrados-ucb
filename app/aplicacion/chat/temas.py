@@ -141,6 +141,13 @@ EJEMPLOS_TEMAS: dict[str, list[str]] = {
         "con quién hablo por la titulación",
         "cómo me titulo del diplomado",
     ],
+    # Etapa 6: el brochure, el afiche o un documento informativo de la convocatoria.
+    "material": [
+        "me puedes enviar el brochure",
+        "tienen algún folleto del diplomado",
+        "me pasas el afiche del programa",
+        "quiero el pdf con la información del diplomado",
+    ],
     "contenido": [
         "voy a aprender a proteger aplicaciones",
         "veremos pruebas de penetración",
@@ -182,6 +189,9 @@ PATRONES_TEMAS: dict[str, re.Pattern[str]] = {
         r"titulacion (del|de este|de mi|de la) \w+|(obtener|sacar|tramitar) (el |mi )?titulo|"
         r"(costos?|cuesta|requisitos|documentos|papeles)\b.{0,30}\b(titul(acion|arme|arse)|me titulo)|registros academicos|"
         r"(con quien|a quien) (hablo|me comunico|consulto|pregunto) (por|sobre|para) (la |mi )?titulacion)\b",
+        # Antes que requisitos: «documento informativo» pide el material, no un requisito.
+        "material": r"\b(brochures?|brochur\w*|folletos?|afiches?|flyers?|documentos? informativos?|"
+        r"(el|un|algun|ese) pdf)\b",
         "certificado": r"\b(certificad\w*|certificaci\w*|que (titulo|diploma) (me dan|obtengo|recibo|otorgan|"
         r"entregan)|(entregan|dan|otorgan) (un )?(diploma|titulo))\b",
         # Antes que fechas («hasta cuándo») e inscripción.

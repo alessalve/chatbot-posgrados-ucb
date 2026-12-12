@@ -60,6 +60,15 @@ class Adjunto:
 
 
 @dataclass(frozen=True)
+class Material:
+    """Un archivo informativo de una convocatoria (etapa 6): brochure, afiche o
+    documento informativo. El chat lo envía cuando se lo piden."""
+
+    tipo: str
+    adjunto: Adjunto
+
+
+@dataclass(frozen=True)
 class DatosTitulacion:
     """La guía del trámite de titulación (archivo) y sus contactos exclusivos."""
 
@@ -83,6 +92,9 @@ class DatosInscripcion:
     requisitos: list[RequisitoDocumento] = field(default_factory=list)
     normas: str | None = None  # enlace de las Normas Específicas de Postgrado
     contacto: Contacto | None = None  # a quién consultar lo que el chat no tiene
+    # Plantillas de los requisitos (por ejemplo, un formulario para llenar): se adjuntan
+    # al responder los requisitos (etapa 6).
+    plantillas: tuple[Adjunto, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -155,6 +167,10 @@ class FichaConvocatoria:
     horas_academicas: int | None = None
     contacto: Contacto | None = None  # a quién consultar lo que el chat no tiene
     sede: str | None = None
+    # Etapa 6: el brochure, el afiche y los documentos informativos vigentes, y la imagen
+    # de cada QR de pago habilitado.
+    materiales: list[Material] = field(default_factory=list)
+    qrs: list[Adjunto] = field(default_factory=list)
 
 
 @dataclass(frozen=True)

@@ -62,12 +62,13 @@ class FormularioPaso:
 
 class FormularioRequisito:
     def __init__(self, documento: Campo = "", detalle: Campo = "", plazo_entrega: Campo = "",
-                 indispensable: Campo = ""):
+                 indispensable: Campo = "", plantilla: Campo = ""):
         self.texto = {k: v for k, v in locals().items() if k != "self"}
 
     def requisito(self) -> DatosRequisito:
         t = self.texto
-        return DatosRequisito(t["documento"], t["detalle"], t["plazo_entrega"], t["indispensable"] == "si")
+        return DatosRequisito(t["documento"], t["detalle"], t["plazo_entrega"], t["indispensable"] == "si",
+                              entero(t["plantilla"], "Plantilla"))
 
 
 class FormularioPerfil:
@@ -164,12 +165,17 @@ def crear_router_inscripcion(vistas: Vistas, inscripcion: ServiciosInscripcion, 
         requisito, alcance = inscripcion.requisito(actor, requisito_id) if requisito_id else \
             (None, inscripcion.nombre_alcance(actor, tipo_id))
         datos = requisito.datos if requisito else DatosRequisito("")
+        # Las plantillas vigentes; si la que tenía se retiró, sigue en la lista para no perderla al guardar.
+        plantillas = inscripcion.plantillas(actor)
+        if datos.archivo_id and datos.archivo_id not in dict(plantillas):
+            plantillas.append((datos.archivo_id, "Plantilla retirada (el chat ya no la envía)"))
         return vistas.pagina(request, "inscripcion/requisito.html", {
-            "requisito": requisito, "alcance": alcance, "tipo_id": tipo_id or "",
+            "requisito": requisito, "alcance": alcance, "tipo_id": tipo_id or "", "plantillas": plantillas,
             "volver": url_inscripcion(requisito.tipo_programa_id if requisito else tipo_id),
             "texto": texto or {"documento": datos.documento or "", "detalle": datos.detalle or "",
                                "plazo_entrega": datos.plazo_entrega or "",
-                               "indispensable": "si" if datos.indispensable else ""},
+                               "indispensable": "si" if datos.indispensable else "",
+                               "plantilla": str(datos.archivo_id or "")},
             **errores(error),
         }, estado=422 if error else 200)
 

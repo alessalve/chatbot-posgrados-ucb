@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% from "componentes/formulario.html" import csrf_oculto, boton, campo %}
+{% from "componentes/dialogo.html" import abrir_dialogo, confirmar %}
+{% block titulo %}Enlaces institucionales{% endblock %}
+{% block contenido %}
+<h1 class="h3 mb-1">Enlaces institucionales</h1>
+<p class="text-muted small">Valen para todos los programas. El chat los publica a quien pregunta cómo inscribirse o qué requisitos hay.
+  El grupo de WhatsApp de cada versión se registra en sus archivos (Convocatorias → Archivos y grupo de WhatsApp).</p>
+
+{% for tipo in tipos %}
+<section class="card mb-4" aria-labelledby="titulo-{{ tipo }}">
+  <div class="card-body">
+    <h2 class="h5" id="titulo-{{ tipo }}">{{ nombres[tipo] }}</h2>
+    {% if not vigentes[tipo] %}
+    <p class="small text-danger">No hay enlace vigente: el chat no lo ofrece.</p>
+    {% endif %}
+    <form class="panel-formulario-ancho" method="post" action="/panel/enlaces/{{ tipo }}">
+      {{ csrf_oculto(csrf) }}
+      {{ campo("url", "Dirección (https://…)", valor=texto[tipo], tipo="url", requerido=True) }}
+      {{ boton("Guardar") }}
+    </form>
+    {% if vigentes[tipo] %}
+    <div class="mt-3">
+      {{ abrir_dialogo("retirar-" ~ tipo, "Retirar") }}
+      {{ confirmar("retirar-" ~ tipo, "Retirar «" ~ nombres[tipo] ~ "»",
+                   "El chat dejará de ofrecerlo desde la siguiente consulta. El enlace no se borra: queda registrado.",
+                   "/panel/enlaces/%s/retirar" % tipo, csrf, boton="Retirar") }}
+    </div>
+    {% endif %}
+  </div>
+</section>
+{% endfor %}
+{% endblock %}

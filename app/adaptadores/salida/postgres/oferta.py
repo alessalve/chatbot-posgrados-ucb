@@ -4,11 +4,13 @@ from psycopg.rows import class_row
 
 from app.adaptadores.salida.postgres.conexion import Conectar
 from app.aplicacion.modelos import (
+    Adjunto,
     ConvocatoriaVigente,
     CuentaBancaria,
     DatosConsulta,
     Descuento,
     FichaConvocatoria,
+    Material,
     ModuloResumen,
     PlanDetalle,
 )
@@ -16,9 +18,18 @@ from app.dominio.contacto import Contacto, elegir_contacto
 from app.dominio.oferta import ESTADOS_VIGENTES
 
 
+# El orden en que el chat envía el material de una convocatoria.
+ORDEN_MATERIALES = ["brochure", "afiche", "documento_informativo"]
+
+
 class OfertaPostgres:
-    def __init__(self, conectar: Conectar):
+    def __init__(self, conectar: Conectar, url_archivos: str = "/archivos"):
         self.conectar = conectar
+        # Prefijo de los enlaces a los archivos que sirve la API (ver http/archivos.py).
+        self.url_archivos = url_archivos.rstrip("/")
+
+    def _adjunto(self, archivo_id: int, titulo: str, nombre: str, tipo_mime: str, tamano: int) -> Adjunto:
+        return Adjunto(titulo, nombre, tipo_mime, tamano, f"{self.url_archivos}/{archivo_id}")
 
     def listar_vigentes(self) -> list[ConvocatoriaVigente]:
         with self.conectar() as conexion:
@@ -102,6 +113,31 @@ class OfertaPostgres:
                     """
                 ).fetchall()
 
+            # Etapa 6: el material informativo vigente de la convocatoria y el QR de cada
+            # medio de pago habilitado (la ruta /archivos los entrega con la misma regla).
+            materiales = [
+                Material(tipo, self._adjunto(*resto)) for tipo, *resto in conexion.execute(
+                    """
+                    SELECT tipo, id, titulo, nombre_archivo, tipo_mime, tamano_bytes
+                    FROM archivos
+                    WHERE convocatoria_id = %s AND vigente AND tipo = ANY(%s)
+                    ORDER BY array_position(%s, tipo), subido_en, id
+                    """,
+                    (convocatoria_id, ORDEN_MATERIALES, ORDEN_MATERIALES),
+                ).fetchall()
+            ]
+            qrs = [
+                self._adjunto(*fila) for fila in conexion.execute(
+                    """
+                    SELECT a.id, a.titulo, a.nombre_archivo, a.tipo_mime, a.tamano_bytes
+                    FROM medios_pago m
+                    JOIN archivos a ON a.id = m.archivo_id
+                    WHERE m.tipo = 'qr' AND m.habilitado AND a.vigente
+                    ORDER BY m.id
+                    """
+                ).fetchall()
+            ]
+
             # Los descuentos valen para todos los programas (migración 24). El del pago
             # al contado (sin perfil) va primero: vale para todos los perfiles.
             with conexion.cursor(row_factory=class_row(Descuento)) as cursor:
@@ -140,6 +176,8 @@ class OfertaPostgres:
             horas_academicas=horas,
             contacto=elegir_contacto(*personas),
             sede=sede,
+            materiales=materiales,
+            qrs=qrs,
         )
 
     def contacto_general(self) -> Contacto | None:

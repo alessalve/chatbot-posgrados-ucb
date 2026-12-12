@@ -52,14 +52,14 @@ class MediosPagoPostgres:
     def __init__(self, conexion: psycopg.Connection):
         self.conexion = conexion
 
-    CONSULTA = ("SELECT id, tipo, banco, tipo_cuenta, numero_cuenta, titular, nit, habilitado "
+    CONSULTA = ("SELECT id, tipo, banco, tipo_cuenta, numero_cuenta, titular, nit, habilitado, archivo_id "
                 "FROM medios_pago {condicion} ORDER BY id")
 
     @staticmethod
     def _medio(fila) -> MedioDePago:
-        id_, tipo, banco, tipo_cuenta, numero, titular, nit, habilitado = fila
+        id_, tipo, banco, tipo_cuenta, numero, titular, nit, habilitado, archivo_id = fila
         cuenta = CuentaBancaria(banco, tipo_cuenta, numero, titular, nit) if tipo == "cuenta_bancaria" else None
-        return MedioDePago(id_, tipo, cuenta, habilitado)
+        return MedioDePago(id_, tipo, cuenta, habilitado, archivo_id)
 
     def listar(self) -> list[MedioDePago]:
         return [self._medio(f) for f in self.conexion.execute(self.CONSULTA.format(condicion="")).fetchall()]
@@ -74,6 +74,10 @@ class MediosPagoPostgres:
             "VALUES ('cuenta_bancaria', %s, %s, %s, %s, %s) RETURNING id",
             (cuenta.banco, cuenta.tipo_cuenta, cuenta.numero_cuenta, cuenta.titular, cuenta.nit),
         ).fetchone()[0]
+
+    def crear_qr(self, archivo_id: int) -> int:
+        return self.conexion.execute(
+            "INSERT INTO medios_pago (tipo, archivo_id) VALUES ('qr', %s) RETURNING id", (archivo_id,)).fetchone()[0]
 
     def actualizar_cuenta(self, medio_id: int, cuenta: CuentaBancaria) -> None:
         self.conexion.execute(

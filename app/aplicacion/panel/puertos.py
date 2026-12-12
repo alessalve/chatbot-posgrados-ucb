@@ -11,6 +11,7 @@ from datetime import date, datetime
 from types import TracebackType
 from typing import Protocol, Self
 
+from app.dominio.archivos import ArchivoValidado, TipoArchivo, TipoEnlace
 from app.dominio.convocatorias import DatosConvocatoria, DatosPrograma
 from app.dominio.docencia import DatosDocente, DatosModulo
 from app.dominio.pagos import CuentaBancaria, Descuento, PlanDePago
@@ -403,13 +404,14 @@ NuevaUnidadAcademico = Callable[[], UnidadDeTrabajoAcademico]
 
 @dataclass(frozen=True)
 class MedioDePago:
-    """Un medio institucional. Por ahora el panel gestiona cuentas bancarias; el QR
-    (un archivo) llega con la etapa de archivos."""
+    """Un medio institucional: una cuenta bancaria o un QR (la imagen es un archivo de
+    tipo qr_pago, etapa 6)."""
 
     id: int
     tipo: str  # cuenta_bancaria o qr
     cuenta: CuentaBancaria | None
     habilitado: bool
+    archivo_id: int | None = None  # el QR
 
 
 @dataclass(frozen=True)
@@ -443,6 +445,10 @@ class RepositorioMediosPago(Protocol):
     def buscar(self, medio_id: int) -> MedioDePago | None: ...
 
     def crear_cuenta(self, cuenta: CuentaBancaria) -> int: ...
+
+    def crear_qr(self, archivo_id: int) -> int:
+        """Habilitado. El archivo debe ser de tipo qr_pago (FK medios_pago_archivo_qr)."""
+        ...
 
     def actualizar_cuenta(self, medio_id: int, cuenta: CuentaBancaria) -> None: ...
 
@@ -599,6 +605,10 @@ class RepositorioCatalogosInscripcion(Protocol):
 
     def carreras(self) -> list[tuple[int, str]]: ...
 
+    def plantillas(self) -> list[tuple[int, str]]:
+        """Las plantillas vigentes (id, título), para ligarlas a un requisito."""
+        ...
+
 
 class UnidadDeTrabajoInscripcion(UnidadDeTrabajo, Protocol):
     pasos_inscripcion: RepositorioPasos
@@ -610,3 +620,108 @@ class UnidadDeTrabajoInscripcion(UnidadDeTrabajo, Protocol):
 
 
 NuevaUnidadInscripcion = Callable[[], UnidadDeTrabajoInscripcion]
+
+
+# --- Etapa 6: archivos y enlaces ----------------------------------------------------------------
+
+
+class AlmacenArchivos(Protocol):
+    """Dónde se guardan los archivos subidos: la carpeta almacenamiento/ en producción,
+    un diccionario en las pruebas. El nombre en disco lo genera el almacén, nunca la
+    persona que sube el archivo."""
+
+    def guardar(self, carpeta: str, extension: str, contenido: bytes) -> str:
+        """Guarda el contenido con un nombre nuevo y devuelve su ruta relativa."""
+        ...
+
+    def descartar(self, ruta: str) -> None:
+        """Borra un archivo recién guardado cuya transacción no se confirmó."""
+        ...
+
+    def leer(self, ruta: str) -> bytes | None:
+        """El contenido, o None si el archivo físico ya no está."""
+        ...
+
+
+@dataclass(frozen=True)
+class ArchivoGuardado:
+    id: int
+    convocatoria_id: int | None  # None: institucional
+    tipo: TipoArchivo
+    titulo: str
+    nombre_archivo: str  # nombre de descarga
+    tipo_mime: str
+    tamano_bytes: int
+    hash_sha256: str
+    ruta: str  # relativa al almacén; la genera el sistema
+    vigente: bool
+    subido_en: datetime | None = None
+
+
+@dataclass(frozen=True)
+class EnlaceRegistrado:
+    """Un enlace que publica el chat (formulario, normas) o que se envía a los inscritos
+    (grupo de WhatsApp). No confundir con los enlaces de acceso de un solo uso."""
+
+    id: int
+    convocatoria_id: int | None
+    tipo: TipoEnlace
+    url: str
+    vigente: bool
+
+
+class RepositorioArchivos(Protocol):
+    def listar(self, convocatoria_id: int | None) -> list[ArchivoGuardado]:
+        """Los de la convocatoria (None: los institucionales), vigentes y retirados, los
+        más recientes primero."""
+        ...
+
+    def buscar(self, archivo_id: int) -> ArchivoGuardado | None: ...
+
+    def buscar_por_hash(self, convocatoria_id: int | None, hash_sha256: str) -> ArchivoGuardado | None:
+        """El mismo contenido ya subido en ese lugar (UNIQUE convocatoria_id, hash_sha256)."""
+        ...
+
+    def vigentes(self, convocatoria_id: int | None, tipo: TipoArchivo) -> list[ArchivoGuardado]: ...
+
+    def crear(self, convocatoria_id: int | None, archivo: ArchivoValidado, ruta: str) -> int: ...
+
+    def retirar(self, archivo_id: int) -> None:
+        """vigente = false. Nunca se borra: el archivo físico se conserva."""
+        ...
+
+    def reactivar(self, archivo_id: int, titulo: str) -> None: ...
+
+    def trasladar_referencias(self, anterior_id: int, nuevo_id: int) -> None:
+        """Los requisitos y los medios de pago que usaban el anterior pasan al nuevo."""
+        ...
+
+    def requisitos_que_usan(self, archivo_id: int) -> list[str]:
+        """Los documentos (requisitos) que llevan esta plantilla."""
+        ...
+
+    def medios_que_usan(self, archivo_id: int) -> list[int]:
+        """Los medios de pago cuyo QR es este archivo."""
+        ...
+
+
+class RepositorioEnlacesWeb(Protocol):
+    def vigente(self, convocatoria_id: int | None, tipo: TipoEnlace) -> EnlaceRegistrado | None: ...
+
+    def crear(self, convocatoria_id: int | None, tipo: TipoEnlace, url: str) -> int:
+        """Vigente. Debe haberse retirado antes el que estaba (índice enlaces_vigente_unico)."""
+        ...
+
+    def retirar(self, enlace_id: int) -> None:
+        """vigente = false. No se borra: los envíos de invitaciones registran qué enlace se mandó."""
+        ...
+
+
+class UnidadDeTrabajoArchivos(UnidadDeTrabajo, Protocol):
+    convocatorias: RepositorioConvocatorias  # para el alcance de los archivos de una convocatoria
+    archivos: RepositorioArchivos
+    enlaces_web: RepositorioEnlacesWeb
+    medios: RepositorioMediosPago  # el QR es el archivo de un medio de pago
+
+
+NuevaUnidadArchivos = Callable[[], UnidadDeTrabajoArchivos]

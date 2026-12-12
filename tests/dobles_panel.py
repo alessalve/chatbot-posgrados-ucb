@@ -16,6 +16,8 @@ from fastapi import FastAPI
 from app.adaptadores.entrada.panel import instalar_panel
 from app.aplicacion.errores import CorreoNoDisponible
 from app.aplicacion.panel.academico import ServiciosAcademicos, ServiciosDocentes
+from app.aplicacion.panel.archivos import ServiciosArchivos, ServiciosQrPago
+from app.aplicacion.panel.enlaces import ServiciosEnlaces
 from app.aplicacion.panel.acceso import Enlaces, ServiciosAcceso
 from app.aplicacion.panel.convocatorias import ServiciosConvocatorias, ServiciosProgramas
 from app.aplicacion.panel.inscripcion import (
@@ -27,12 +29,14 @@ from app.aplicacion.panel.inscripcion import (
 from app.aplicacion.panel.pagos import ServiciosDescuentos, ServiciosMediosPago, ServiciosPlanes
 from app.aplicacion.panel.intentos import LimiteDeIntentos
 from app.aplicacion.panel.puertos import (
+    ArchivoGuardado,
     Convocatoria,
     ContactoGuardado,
     Cuenta,
     CuentaConClave,
     Docente,
     DescuentoGuardado,
+    EnlaceRegistrado,
     FilaConvocatoria,
     LugarDePrograma,
     MedioDePago,
@@ -47,12 +51,21 @@ from app.aplicacion.panel.puertos import (
     Unidad,
 )
 from app.aplicacion.panel.usuarios import ServiciosUsuarios
+from app.dominio.archivos import ArchivoValidado, validar_archivo
 from app.dominio.convocatorias import DatosConvocatoria, DatosPrograma
 from app.dominio.docencia import DatosDocente, DatosModulo
 from app.dominio.pagos import CuentaBancaria, Descuento, PlanDePago
 from app.dominio.procedimientos import DatosContacto, DatosPaso, DatosPerfil, DatosRequisito
 from app.dominio.errores import NoEncontrado, ReglaIncumplida
 from app.dominio.seguridad import EnlaceGuardado, SesionGuardada, Usuario
+
+# Pequeño, para probar el límite sin mover megabytes.
+TAMANO_MAXIMO_PRUEBAS = 64 * 1024
+
+# Contenidos con la firma de cada formato (los primeros bytes son los que cuentan).
+PDF = b"%PDF-1.7\n% contenido de prueba\n"
+PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 32
+JPEG = b"\xff\xd8\xff\xe0" + b"\x00" * 32
 
 PERMISOS = {
     "administrador": {"gestionar_usuarios"},
@@ -143,6 +156,9 @@ class Estado:
     requisitos: dict[int, dict] = field(default_factory=dict)
     contactos: dict[int, DatosContacto] = field(default_factory=dict)
     temas_contacto: dict[int, str] = field(default_factory=lambda: {1: "Titulación", 2: "Administrativo"})
+    # Etapa 6. archivo → ArchivoGuardado; enlace web → EnlaceRegistrado.
+    archivos: dict[int, ArchivoGuardado] = field(default_factory=dict)
+    enlaces_web: dict[int, EnlaceRegistrado] = field(default_factory=dict)
     asignaciones: set[tuple[int, int]] = field(default_factory=set)
     sesiones: dict[str, dict] = field(default_factory=dict)
     enlaces: dict[str, dict] = field(default_factory=dict)
@@ -444,7 +460,7 @@ class MediosEnMemoria:
 
     def _medio(self, medio_id) -> MedioDePago:
         m = self.e.medios[medio_id]
-        return MedioDePago(medio_id, m["tipo"], m["cuenta"], m["habilitado"])
+        return MedioDePago(medio_id, m["tipo"], m["cuenta"], m["habilitado"], m.get("archivo_id"))
 
     def listar(self) -> list[MedioDePago]:
         return [self._medio(i) for i in sorted(self.e.medios)]
@@ -456,6 +472,15 @@ class MediosEnMemoria:
         medio_id = self.e.siguiente_id
         self.e.siguiente_id += 1
         self.e.medios[medio_id] = {"tipo": "cuenta_bancaria", "cuenta": cuenta, "habilitado": True}
+        return medio_id
+
+    def crear_qr(self, archivo_id) -> int:
+        archivo = self.e.archivos.get(archivo_id)
+        if archivo is None or archivo.tipo != "qr_pago":
+            raise ReglaIncumplida("FK medios_pago_archivo_qr")  # la última barrera de la base
+        medio_id = self.e.siguiente_id
+        self.e.siguiente_id += 1
+        self.e.medios[medio_id] = {"tipo": "qr", "cuenta": None, "habilitado": True, "archivo_id": archivo_id}
         return medio_id
 
     def actualizar_cuenta(self, medio_id, cuenta) -> None:
@@ -646,6 +671,106 @@ class CatalogosEnMemoria:
     def carreras(self) -> list[tuple[int, str]]:
         return [(i, c["nombre"]) for i, c in sorted(self.e.carreras.items())]
 
+    def plantillas(self) -> list[tuple[int, str]]:
+        return sorted(((i, a.titulo) for i, a in self.e.archivos.items() if a.tipo == "plantilla" and a.vigente),
+                      key=lambda p: p[1])
+
+
+class AlmacenEnMemoria:
+    """Hace de la carpeta almacenamiento/. No es parte de la transacción, igual que el disco."""
+
+    def __init__(self):
+        self.guardados: dict[str, bytes] = {}
+        self.descartados: list[str] = []
+        self.contador = 0
+
+    def guardar(self, carpeta, extension, contenido) -> str:
+        self.contador += 1
+        ruta = f"{carpeta}/generado{self.contador}.{extension}"
+        self.guardados[ruta] = contenido
+        return ruta
+
+    def descartar(self, ruta) -> None:
+        self.guardados.pop(ruta, None)
+        self.descartados.append(ruta)
+
+    def leer(self, ruta) -> bytes | None:
+        return self.guardados.get(ruta)
+
+
+class ArchivosEnMemoria:
+    def __init__(self, estado: Estado):
+        self.e = estado
+
+    def listar(self, convocatoria_id) -> list[ArchivoGuardado]:
+        return sorted((a for a in self.e.archivos.values() if a.convocatoria_id == convocatoria_id),
+                      key=lambda a: -a.id)
+
+    def buscar(self, archivo_id) -> ArchivoGuardado | None:
+        return self.e.archivos.get(archivo_id)
+
+    def buscar_por_hash(self, convocatoria_id, hash_sha256) -> ArchivoGuardado | None:
+        return next((a for a in self.e.archivos.values()
+                     if a.convocatoria_id == convocatoria_id and a.hash_sha256 == hash_sha256), None)
+
+    def vigentes(self, convocatoria_id, tipo) -> list[ArchivoGuardado]:
+        return [a for a in self.listar(convocatoria_id) if a.tipo == tipo and a.vigente]
+
+    def crear(self, convocatoria_id, archivo: ArchivoValidado, ruta) -> int:
+        # Las últimas barreras de la base: misma huella en el mismo lugar, un solo
+        # brochure, afiche o guía vigente.
+        if self.buscar_por_hash(convocatoria_id, archivo.hash_sha256):
+            raise ReglaIncumplida("UNIQUE archivos_convocatoria_id_hash_sha256_key")
+        if archivo.tipo in ("brochure", "afiche", "guia_titulacion") and self.vigentes(convocatoria_id, archivo.tipo):
+            raise ReglaIncumplida("UNIQUE archivos_vigente_unico_por_convocatoria")
+        archivo_id = self.e.siguiente_id
+        self.e.siguiente_id += 1
+        self.e.archivos[archivo_id] = ArchivoGuardado(
+            archivo_id, convocatoria_id, archivo.tipo, archivo.titulo, archivo.nombre_archivo, archivo.tipo_mime,
+            archivo.tamano_bytes, archivo.hash_sha256, ruta, True, datetime(2026, 12, 12, 9, 0, tzinfo=UTC))
+        return archivo_id
+
+    def retirar(self, archivo_id) -> None:
+        self.e.archivos[archivo_id] = replace(self.e.archivos[archivo_id], vigente=False)
+
+    def reactivar(self, archivo_id, titulo) -> None:
+        self.e.archivos[archivo_id] = replace(self.e.archivos[archivo_id], vigente=True, titulo=titulo)
+
+    def trasladar_referencias(self, anterior_id, nuevo_id) -> None:
+        for r in self.e.requisitos.values():
+            if r["datos"].archivo_id == anterior_id:
+                r["datos"] = replace(r["datos"], archivo_id=nuevo_id)
+        for m in self.e.medios.values():
+            if m.get("archivo_id") == anterior_id:
+                m["archivo_id"] = nuevo_id
+
+    def requisitos_que_usan(self, archivo_id) -> list[str]:
+        return [r["datos"].documento for _, r in sorted(self.e.requisitos.items())
+                if r["datos"].archivo_id == archivo_id]
+
+    def medios_que_usan(self, archivo_id) -> list[int]:
+        return [i for i, m in sorted(self.e.medios.items()) if m.get("archivo_id") == archivo_id]
+
+
+class EnlacesWebEnMemoria:
+    def __init__(self, estado: Estado):
+        self.e = estado
+
+    def vigente(self, convocatoria_id, tipo) -> EnlaceRegistrado | None:
+        return next((x for x in self.e.enlaces_web.values()
+                     if x.convocatoria_id == convocatoria_id and x.tipo == tipo and x.vigente), None)
+
+    def crear(self, convocatoria_id, tipo, url) -> int:
+        if self.vigente(convocatoria_id, tipo):
+            raise ReglaIncumplida("UNIQUE enlaces_vigente_unico")
+        enlace_id = self.e.siguiente_id
+        self.e.siguiente_id += 1
+        self.e.enlaces_web[enlace_id] = EnlaceRegistrado(enlace_id, convocatoria_id, tipo, url, True)
+        return enlace_id
+
+    def retirar(self, enlace_id) -> None:
+        self.e.enlaces_web[enlace_id] = replace(self.e.enlaces_web[enlace_id], vigente=False)
+
 
 class ModulosEnMemoria:
     def __init__(self, estado: Estado):
@@ -808,6 +933,8 @@ class UnidadEnMemoria:
         self.perfiles = PerfilesEnMemoria(self._copia)
         self.contactos = ContactosEnMemoria(self._copia)
         self.catalogos = CatalogosEnMemoria(self._copia)
+        self.archivos = ArchivosEnMemoria(self._copia)
+        self.enlaces_web = EnlacesWebEnMemoria(self._copia)
         return self
 
     def confirmar(self) -> None:
@@ -836,6 +963,10 @@ class Panel:
     titulacion: ServiciosTitulacion
     perfiles: ServiciosPerfiles
     contactos: ServiciosContactos
+    almacen: AlmacenEnMemoria
+    archivos: ServiciosArchivos
+    qr_pago: ServiciosQrPago
+    enlaces: ServiciosEnlaces
 
     def aplicacion(self, cookies_seguras: bool = False) -> FastAPI:
         aplicacion = FastAPI()
@@ -844,8 +975,8 @@ class Panel:
                        academicos=self.academicos, docentes=self.docentes,
                        planes=self.planes, medios_pago=self.medios_pago, descuentos=self.descuentos,
                        inscripcion=self.inscripcion, titulacion=self.titulacion, perfiles=self.perfiles,
-                       contactos=self.contactos,
-                       cookies_seguras=cookies_seguras)
+                       contactos=self.contactos, archivos=self.archivos, qr_pago=self.qr_pago,
+                       enlaces=self.enlaces, cookies_seguras=cookies_seguras)
         return aplicacion
 
     def agregar_convocatoria(self, programa_id: int, version: int, **opciones) -> int:
@@ -876,6 +1007,23 @@ class Panel:
     def agregar_contacto(self, nombre: str, tema: int = 1) -> int:
         return ContactosEnMemoria(self.base.estado).crear(DatosContacto(tema, nombre, None, "contacto@ucb.edu.bo"))
 
+    def agregar_archivo(self, tipo: str, titulo: str, contenido: bytes, convocatoria_id: int | None = None,
+                        vigente: bool = True) -> int:
+        """Un archivo ya registrado (como si se hubiera subido antes), también en el almacén."""
+        validado = validar_archivo(tipo, titulo, f"{titulo}.pdf", contenido)
+        ruta = self.almacen.guardar("previos", validado.extension, contenido)
+        archivo_id = ArchivosEnMemoria(self.base.estado).crear(convocatoria_id, validado, ruta)
+        if not vigente:
+            ArchivosEnMemoria(self.base.estado).retirar(archivo_id)
+        return archivo_id
+
+    def agregar_qr(self, contenido: bytes) -> int:
+        archivo_id = self.agregar_archivo("qr_pago", "QR de pago", contenido)
+        return MediosEnMemoria(self.base.estado).crear_qr(archivo_id)
+
+    def agregar_enlace(self, tipo: str, url: str, convocatoria_id: int | None = None) -> int:
+        return EnlacesWebEnMemoria(self.base.estado).crear(convocatoria_id, tipo, url)
+
     def modulos(self, convocatoria_id: int) -> list[Modulo]:
         return ModulosEnMemoria(self.base.estado).listar(convocatoria_id)
 
@@ -889,8 +1037,11 @@ def crear_panel() -> Panel:
                              LimiteDeIntentos(reloj, 5, ventana), LimiteDeIntentos(reloj, 20, ventana),
                              LimiteDeIntentos(reloj, 3, ventana))
     usuarios = ServiciosUsuarios(nueva_unidad, enlaces, reloj, frozenset({"ucb.edu.bo"}))
+    almacen = AlmacenEnMemoria()
+    maximo = TAMANO_MAXIMO_PRUEBAS
     return Panel(base, reloj, hashes, correo, acceso, usuarios, ServiciosConvocatorias(nueva_unidad),
                  ServiciosProgramas(nueva_unidad), ServiciosAcademicos(nueva_unidad), ServiciosDocentes(nueva_unidad),
                  ServiciosPlanes(nueva_unidad), ServiciosMediosPago(nueva_unidad), ServiciosDescuentos(nueva_unidad),
                  ServiciosInscripcion(nueva_unidad), ServiciosTitulacion(nueva_unidad), ServiciosPerfiles(nueva_unidad),
-                 ServiciosContactos(nueva_unidad))
+                 ServiciosContactos(nueva_unidad), almacen, ServiciosArchivos(nueva_unidad, almacen, maximo),
+                 ServiciosQrPago(nueva_unidad, almacen, maximo), ServiciosEnlaces(nueva_unidad))

@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% from "archivos/_tabla.html" import tabla_vigentes, lista_retirados, formulario_subida %}
+{% block titulo %}Archivos institucionales{% endblock %}
+{% block contenido %}
+<h1 class="h3 mb-1">Archivos institucionales</h1>
+<p class="text-muted small">Valen para todos los programas.</p>
+<ul class="small text-muted">
+  <li><strong>Guía de titulación:</strong> el chat la envía a quien pregunta cómo titularse. Hay una sola vigente: subir otra reemplaza a la anterior.</li>
+  <li><strong>Plantillas:</strong> documentos para llenar (por ejemplo, el formulario de titulación vía diplomado). El chat envía una plantilla con
+    los requisitos cuando está ligada a un requisito en <a href="/panel/inscripcion">Inscripción</a>.</li>
+  <li>El QR de pago se gestiona en <a href="/panel/medios-pago">Medios de pago</a>.</li>
+</ul>
+
+{% if p.vigentes %}
+{{ tabla_vigentes(p.vigentes, csrf, tipos, mostrar_tamano, p.usos) }}
+{% else %}
+<p class="text-muted">No hay archivos institucionales vigentes.</p>
+{% endif %}
+{{ lista_retirados(p.retirados, tipos) }}
+
+<h2 class="h5 mt-4">Subir un archivo</h2>
+{{ formulario_subida("/panel/archivos", csrf, opciones_tipo, texto, formatos, tamano_maximo) }}
+{% endblock %}

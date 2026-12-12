@@ -31,7 +31,8 @@ def escenario(bd):
     grupos = {
         nombre: bd.execute(
             "INSERT INTO enlaces (convocatoria_id, tipo, url) VALUES (%s, 'grupo_estudiantes', %s) RETURNING id",
-            (id_convocatoria, f"https://chat.whatsapp.com/{nombre}"),
+            # Migración 29: el código de invitación es alfanumérico (10 a 64), sin «_».
+            (id_convocatoria, f"https://chat.whatsapp.com/Prueba{nombre.replace('_', '')}"),
         ).fetchone()[0]
         for nombre, id_convocatoria in (("grupo_estudiantes", convocatoria), ("otra_version", otra))
     }

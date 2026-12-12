@@ -114,6 +114,12 @@ class ServiciosInscripcion:
             unidad.confirmar()
         return paso.alcance
 
+    def plantillas(self, actor: Usuario) -> list[tuple[int, str]]:
+        """Las plantillas vigentes que se pueden ligar a un requisito (etapa 6)."""
+        actor.exigir_permiso(CONFIGURACION)
+        with self.nueva_unidad() as unidad:
+            return unidad.catalogos.plantillas()
+
     def requisito(self, actor: Usuario, requisito_id: int) -> tuple[RequisitoGuardado, str]:
         actor.exigir_permiso(CONFIGURACION)
         with self.nueva_unidad() as unidad:
@@ -126,6 +132,7 @@ class ServiciosInscripcion:
         with self.nueva_unidad() as unidad:
             _alcance(unidad.catalogos.tipos_programa(), tipo_id)
             _exigir_documento_nuevo(unidad, tipo_id, datos, None)
+            _exigir_plantilla(unidad, datos, None)
             requisito_id = unidad.requisitos.crear(tipo_id, datos)
             unidad.confirmar()
         return requisito_id
@@ -136,6 +143,7 @@ class ServiciosInscripcion:
         with self.nueva_unidad() as unidad:
             requisito = _requisito(unidad, requisito_id)
             _exigir_documento_nuevo(unidad, requisito.tipo_programa_id, datos, requisito_id)
+            _exigir_plantilla(unidad, datos, requisito)
             unidad.requisitos.actualizar(requisito_id, datos)
             unidad.confirmar()
         return requisito.tipo_programa_id
@@ -395,6 +403,17 @@ def _recorrido(unidad: UnidadDeTrabajoInscripcion, de_titulacion: list[PasoGuard
     ordenados = pasos_del_perfil([como_paso(p, "inscripción") for p in de_inscripcion],
                                  [como_paso(p, "titulación") for p in de_titulacion], PERFIL_TITULACION)
     return [origen[id(paso)] for paso in ordenados]
+
+
+def _exigir_plantilla(unidad: UnidadDeTrabajoInscripcion, datos: DatosRequisito,
+                      anterior: RequisitoGuardado | None) -> None:
+    """La plantilla de un requisito es una plantilla vigente. Si la que ya tenía se retiró,
+    puede quedarse (el chat no la adjunta), pero no se liga de nuevo."""
+    if datos.archivo_id is None:
+        return
+    conserva = anterior is not None and anterior.datos.archivo_id == datos.archivo_id
+    if not conserva and datos.archivo_id not in dict(unidad.catalogos.plantillas()):
+        raise ReglaIncumplida("Elige una plantilla vigente de la lista, o ninguna.")
 
 
 def _perfil(unidad: UnidadDeTrabajoInscripcion, perfil_id: int) -> PerfilGuardado:

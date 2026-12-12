@@ -147,11 +147,27 @@ def describir_cuenta(cuenta: CuentaBancaria) -> str:
 
 
 def describir_medios_pago(ficha: FichaConvocatoria) -> Parte:
-    if not ficha.cuentas:
+    """Las cuentas habilitadas y, si hay, el QR de pago: la imagen va adjunta (etapa 6)."""
+    if not ficha.cuentas and not ficha.qrs:
         return sin_informacion(ficha.contacto)
 
-    lineas = "\n".join(f"• {describir_cuenta(c)}" for c in ficha.cuentas)
-    return Parte("respondida", f"Puedes pagar de estas formas:\n{lineas}")
+    lineas = [f"• {describir_cuenta(c)}" for c in ficha.cuentas]
+    lineas += [f"• Código QR «{qr.titulo}»: te envío la imagen para que la escanees desde la "
+               "aplicación de tu banco." for qr in ficha.qrs]
+    return Parte("respondida", "Puedes pagar de estas formas:\n" + "\n".join(lineas), adjuntos=tuple(ficha.qrs))
+
+
+# Cómo se nombra cada material al enviarlo.
+NOMBRES_MATERIAL = {"brochure": "el brochure", "afiche": "el afiche"}
+
+
+def describir_materiales(ficha: FichaConvocatoria) -> Parte:
+    """«¿Me pasas el brochure?»: el material informativo vigente, como archivos adjuntos."""
+    if not ficha.materiales:
+        return sin_informacion(ficha.contacto)
+    nombres = [NOMBRES_MATERIAL.get(m.tipo, f"el documento «{m.adjunto.titulo}»") for m in ficha.materiales]
+    return Parte("respondida", f"Te envío {unir_opciones(nombres)} del programa {titulo(ficha)}.",
+                 adjuntos=tuple(m.adjunto for m in ficha.materiales))
 
 
 def describir_docentes(ficha: FichaConvocatoria) -> Parte:
@@ -233,6 +249,8 @@ def describir_general(ficha: FichaConvocatoria) -> Parte:
         bloques.append("Inversión:\n" + "\n".join(lineas_inversion(ficha)))
 
     bloques.append(f"También puedo contarte sobre {unir_opciones(temas_disponibles(ficha))}.")
+    if any(m.tipo == "brochure" for m in ficha.materiales):
+        bloques.append("Si quieres el brochure del programa, pídemelo y te lo envío.")
     return Parte("respondida", "\n\n".join(bloques))
 
 
@@ -244,7 +262,7 @@ def temas_disponibles(ficha: FichaConvocatoria) -> list[str]:
         temas.append("el perfil de egreso")
     if any(m.docentes for m in ficha.modulos):
         temas.append("los docentes")
-    if ficha.cuentas:
+    if ficha.cuentas or ficha.qrs:
         temas.append("las formas de pago")
     temas.append("los requisitos y pasos para inscribirte")
     if ficha.modulos:

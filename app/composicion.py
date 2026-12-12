@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from datetime import timedelta
 from time import perf_counter
 
+from app.adaptadores.salida.archivos.disco import AlmacenEnDisco
 from app.adaptadores.salida.correo.consola import CorreoEnConsola
 from app.adaptadores.salida.correo.smtp import CorreoSmtp
 from app.adaptadores.salida.ollama.clasificador_temas import ClasificadorTemasEmbeddings
@@ -18,7 +19,7 @@ from app.adaptadores.salida.ollama.embeddings import BusquedaSemantica
 from app.adaptadores.salida.ollama.generador import OllamaAcademico
 from app.adaptadores.salida.postgres.academico import AcademicoPostgres
 from app.adaptadores.salida.postgres.acceso import UnidadDeTrabajoAccesoPostgres
-from app.adaptadores.salida.postgres.archivos import ArchivosPostgres
+from app.adaptadores.salida.postgres.archivos import ArchivosPostgres, UnidadDeTrabajoArchivosPostgres
 from app.adaptadores.salida.postgres.conexion import Conectar, fabrica_conexiones
 from app.adaptadores.salida.postgres.convocatorias import UnidadDeTrabajoConvocatoriasPostgres
 from app.adaptadores.salida.postgres.docencia import UnidadDeTrabajoAcademicoPostgres
@@ -35,8 +36,10 @@ from app.aplicacion.chat.temas import EJEMPLOS_TEMAS
 from app.aplicacion.chat.turnos import Turnos
 from app.aplicacion.errores import ServicioNoDisponible
 from app.aplicacion.panel.acceso import Enlaces, ServiciosAcceso
+from app.aplicacion.panel.archivos import ServiciosArchivos, ServiciosQrPago
 from app.aplicacion.panel.academico import ServiciosAcademicos, ServiciosDocentes
 from app.aplicacion.panel.convocatorias import ServiciosConvocatorias, ServiciosProgramas
+from app.aplicacion.panel.enlaces import ServiciosEnlaces
 from app.aplicacion.panel.inscripcion import (
     ServiciosContactos,
     ServiciosInscripcion,
@@ -67,6 +70,9 @@ class ServiciosPanel:
     titulacion: ServiciosTitulacion
     perfiles: ServiciosPerfiles
     contactos: ServiciosContactos
+    archivos: ServiciosArchivos
+    qr_pago: ServiciosQrPago
+    enlaces: ServiciosEnlaces
 
 
 @dataclass(frozen=True)
@@ -98,7 +104,7 @@ def conexiones_de_la_aplicacion(config: Configuracion) -> Conectar:
 
 def construir(config: Configuracion) -> Componentes:
     conectar = conexiones_de_la_aplicacion(config)
-    oferta = OfertaPostgres(conectar)
+    oferta = OfertaPostgres(conectar, f"{config.url_publica}/archivos")
     inscripcion = InscripcionPostgres(conectar, f"{config.url_publica}/archivos")
     academico = AcademicoPostgres(conectar)
     registro = RegistroConversacionesPostgres(conectar)
@@ -179,13 +185,22 @@ def construir_panel(config: Configuracion, conectar: Conectar) -> ServiciosPanel
     def nueva_unidad_inscripcion() -> UnidadDeTrabajoInscripcionPostgres:
         return UnidadDeTrabajoInscripcionPostgres(conectar)
 
+    def nueva_unidad_archivos() -> UnidadDeTrabajoArchivosPostgres:
+        return UnidadDeTrabajoArchivosPostgres(conectar)
+
+    almacen = AlmacenEnDisco(config.almacenamiento)
+    maximo = config.archivos_tamano_maximo
+
     return ServiciosPanel(acceso, usuarios, ServiciosConvocatorias(nueva_unidad_convocatorias),
                           ServiciosProgramas(nueva_unidad_convocatorias),
                           ServiciosAcademicos(nueva_unidad_academico), ServiciosDocentes(nueva_unidad_academico),
                           ServiciosPlanes(nueva_unidad_pagos), ServiciosMediosPago(nueva_unidad_pagos),
                           ServiciosDescuentos(nueva_unidad_pagos),
                           ServiciosInscripcion(nueva_unidad_inscripcion), ServiciosTitulacion(nueva_unidad_inscripcion),
-                          ServiciosPerfiles(nueva_unidad_inscripcion), ServiciosContactos(nueva_unidad_inscripcion))
+                          ServiciosPerfiles(nueva_unidad_inscripcion), ServiciosContactos(nueva_unidad_inscripcion),
+                          ServiciosArchivos(nueva_unidad_archivos, almacen, maximo),
+                          ServiciosQrPago(nueva_unidad_archivos, almacen, maximo),
+                          ServiciosEnlaces(nueva_unidad_archivos))
 
 
 def precalentar(componentes: Componentes) -> None:

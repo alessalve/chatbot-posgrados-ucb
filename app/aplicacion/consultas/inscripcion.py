@@ -171,6 +171,8 @@ def describir_requisito(requisito: RequisitoDocumento) -> str:
         texto += f" ({requisito.detalle[0].lower()}{requisito.detalle[1:]})"
     if requisito.plazo_entrega:
         texto += f". Plazo: {requisito.plazo_entrega}"
+    if requisito.plantilla:
+        texto += f". Te envío la plantilla «{requisito.plantilla}»"
     return f"• {texto}"
 
 
@@ -201,4 +203,4 @@ def resolver_requisitos(catalogo: CatalogoInscripcion, convocatoria_id: int) -> 
         enlaces.append(f"Normas Específicas de Postgrado, para firmar: {datos.normas}")
     if enlaces:
         bloques.append("\n".join(enlaces))
-    return Parte("respondida", "\n\n".join(bloques))
+    return Parte("respondida", "\n\n".join(bloques), adjuntos=datos.plantillas)

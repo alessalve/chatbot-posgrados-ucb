@@ -116,7 +116,8 @@ def faltantes(convocatoria: EstadoActual, destino: EstadoOferta) -> list[str]:
       objetivo y modalidad.
     - Para abrir inscripciones, además, lo que el chat responde a quien se quiere
       inscribir: fechas, horario, plan de pago y contenido académico. El enlace del
-      grupo de WhatsApp se agrega a esta lista en la etapa 6 (decisión del 11/12/2026).
+      grupo de WhatsApp no está en la lista: es opcional, lo carga cada coordinación si
+      quiere (decisión del 12/12/2026, que revierte la del 11/12/2026).
     """
     datos = convocatoria.datos
     lista: list[str] = []

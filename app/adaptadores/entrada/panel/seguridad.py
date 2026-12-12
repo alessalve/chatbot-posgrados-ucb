@@ -5,6 +5,7 @@ estáticos, no solo a las rutas que lo recuerden. Las rutas del chat no cambian.
 """
 
 from starlette.datastructures import MutableHeaders
+from starlette.exceptions import HTTPException
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 PREFIJO = "/panel"
@@ -60,3 +61,50 @@ class CabecerasDelPanel:
             await send(mensaje)
 
         await self.aplicacion(scope, receive, enviar)
+
+
+class CuerpoDemasiadoGrande(HTTPException):
+    """La solicitud trae más bytes que el máximo permitido.
+
+    Es una HTTPException porque FastAPI convierte cualquier otro error al leer el
+    formulario en un 400 genérico; así llega como 413 a errores.py, que muestra la
+    página de error del panel con este mensaje."""
+
+    def __init__(self) -> None:
+        super().__init__(413, "El archivo pesa más de lo permitido. Reduce su tamaño (por ejemplo, "
+                              "exportando el PDF con menor resolución) e inténtalo de nuevo.")
+
+
+class LimiteDeCuerpo:
+    """Corta una solicitud al panel que trae más bytes de los permitidos, antes de que
+    se guarde entera en una carpeta temporal del servidor.
+
+    Revisa Content-Length y, por si no viene o miente, cuenta los bytes que llegan. El
+    máximo es el de un archivo más un margen para los demás campos del formulario; el
+    dominio vuelve a comprobar el tamaño exacto del archivo y explica el error.
+    """
+
+    def __init__(self, aplicacion: ASGIApp, maximo: int):
+        self.aplicacion = aplicacion
+        self.maximo = maximo
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http" or not es_ruta_del_panel(scope["path"]):
+            await self.aplicacion(scope, receive, send)
+            return
+        declarado = dict(scope["headers"]).get(b"content-length", b"0")
+        excedido = not declarado.isdigit() or int(declarado) > self.maximo
+        recibidos = 0
+
+        async def recibir() -> Message:
+            nonlocal recibidos
+            if excedido:
+                raise CuerpoDemasiadoGrande()
+            mensaje = await receive()
+            if mensaje["type"] == "http.request":
+                recibidos += len(mensaje.get("body", b""))
+                if recibidos > self.maximo:
+                    raise CuerpoDemasiadoGrande()
+            return mensaje
+
+        await self.aplicacion(scope, recibir, send)

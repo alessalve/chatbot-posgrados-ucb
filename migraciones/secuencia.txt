@@ -45,3 +45,4 @@ migraciones/25_personas_y_revision.sql
 migraciones/26_depuracion_y_reportes.sql
 migraciones/27_panel_acceso.sql
 migraciones/28_panel_contactos.sql
+migraciones/29_panel_archivos_y_enlaces.sql
