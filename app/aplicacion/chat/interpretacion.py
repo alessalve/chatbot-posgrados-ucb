@@ -5,6 +5,7 @@ Solo lee el texto; no consulta la base ni decide la respuesta.
 
 import re
 
+from app.aplicacion.chat.ortografia import corregir
 from app.aplicacion.chat.temas import PATRONES_TEMAS, SALUDO, TEMAS_SOLO_POR_REGLA, absorbe
 from app.aplicacion.modelos import ConvocatoriaVigente, FichaConvocatoria
 from app.aplicacion.puertos import ClasificadorTemas
@@ -97,18 +98,32 @@ def detectar_temas(clasificador: ClasificadorTemas, texto: str, umbral: float) -
     1. reglas por palabras clave (exactas y explicables);
     2. si ninguna aplica, embeddings contra las frases de ejemplo (reconocen
        paráfrasis). Saludo y despedida no se aceptan por embeddings.
+    En los dos pasos, si el texto tal como llegó no se reconoce, se intenta otra vez
+    con los errores de escritura leves corregidos («foyeto», «progrmas»; ver
+    ortografia.py). Es solo un segundo intento: lo que ya se reconocía no cambia.
     """
 
-    def por_embeddings(fragmento: str) -> str | None:
+    def puntaje_maximo(texto: str) -> tuple[str, float] | None:
         puntajes = {
             tema: puntaje
-            for tema, puntaje in clasificador.puntuar(fragmento).items()
+            for tema, puntaje in clasificador.puntuar(texto).items()
             if tema not in TEMAS_SOLO_POR_REGLA
         }
-        if not puntajes:
-            return None
-        tema, puntaje = max(puntajes.items(), key=lambda par: par[1])
-        return tema if puntaje >= umbral else None
+        return max(puntajes.items(), key=lambda par: par[1]) if puntajes else None
+
+    def por_embeddings(fragmento: str) -> str | None:
+        intentos = [fragmento]
+        corregido = corregir(fragmento)
+        if corregido != sin_tildes(fragmento):  # el segundo intento, solo si algo se corrigió
+            intentos.append(corregido)
+        for texto in intentos:
+            mejor = puntaje_maximo(texto)
+            if mejor and mejor[1] >= umbral:
+                return mejor[0]
+        return None
+
+    def por_reglas(fragmento: str) -> list[str]:
+        return temas_por_regla(fragmento) or temas_por_regla(corregir(fragmento))
 
     temas: list[str] = []
     saludo = SALUDO.match(texto)
@@ -117,7 +132,7 @@ def detectar_temas(clasificador: ClasificadorTemas, texto: str, umbral: float) -
 
     fragmentos = segmentos(texto)
     for fragmento in fragmentos:
-        encontrados = temas_por_regla(fragmento)
+        encontrados = por_reglas(fragmento)
         # Con un solo fragmento, los embeddings se aplican abajo al texto entero. Un
         # fragmento que solo dice quién es la persona («soy docente de la UCB») no es
         # una pregunta: los embeddings lo confundirían con el tema de los docentes.

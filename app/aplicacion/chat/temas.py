@@ -147,6 +147,11 @@ EJEMPLOS_TEMAS: dict[str, list[str]] = {
         "tienen algún folleto del diplomado",
         "me pasas el afiche del programa",
         "quiero el pdf con la información del diplomado",
+        "tienen un tríptico del programa",
+        "me pasas el catálogo del diplomado",
+        "hay algún panfleto o volante",
+        "quiero ver la propaganda del diplomado",
+        "tienen material informativo",
     ],
     "contenido": [
         "voy a aprender a proteger aplicaciones",
@@ -172,6 +177,7 @@ PATRONES_TEMAS: dict[str, re.Pattern[str]] = {
         "registrar_interes": r"\b(avis(ar|e|en|arme|enme)|contact(en|enme))\b"
         r"|\bme (interesa|gustaria) (la )?(proxima|siguiente|nueva) (version|convocatoria)\b",
         "programas": r"\b(que|cuales|otros|mas) (diplomados|programas|maestrias|posgrados|cursos)\b"
+        r"|\bcatalogos? de (diplomados|programas|maestrias|posgrados|cursos)\b"
         r"|\b(diplomados?|programas?|maestrias?|posgrados?) (hay|tienen|ofrecen|disponibles)\b",
         # Perfil de egreso antes que público objetivo: «¿qué perfil de egreso tiene?».
         "perfil_egreso": r"\b(perfil (de|del) (egres\w*|graduado|titulado)|que podre hacer|"
@@ -190,7 +196,11 @@ PATRONES_TEMAS: dict[str, re.Pattern[str]] = {
         r"(costos?|cuesta|requisitos|documentos|papeles)\b.{0,30}\b(titul(acion|arme|arse)|me titulo)|registros academicos|"
         r"(con quien|a quien) (hablo|me comunico|consulto|pregunto) (por|sobre|para) (la |mi )?titulacion)\b",
         # Antes que requisitos: «documento informativo» pide el material, no un requisito.
+        # «Catálogo de programas» pide la oferta (tema programas), no un archivo.
         "material": r"\b(brochures?|brochur\w*|folletos?|afiches?|flyers?|documentos? informativos?|"
+        r"tripticos?|dipticos?|panfletos?|volantes?|propagandas?|publicidad|"
+        r"catalogos?(?! de (diplomados|programas|maestrias|posgrados|cursos))|"
+        r"material (informativo|promocional|de difusion|del (programa|diplomado))|"
         r"(el|un|algun|ese) pdf)\b",
         "certificado": r"\b(certificad\w*|certificaci\w*|que (titulo|diploma) (me dan|obtengo|recibo|otorgan|"
         r"entregan)|(entregan|dan|otorgan) (un )?(diploma|titulo))\b",
