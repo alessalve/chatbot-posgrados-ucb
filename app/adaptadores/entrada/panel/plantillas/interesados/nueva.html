@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% from "componentes/formulario.html" import csrf_oculto, boton, seleccion, texto_largo %}
+{% from "interesados/_campos_persona.html" import campos_persona %}
+{% block titulo %}Registrar persona{% endblock %}
+{% block contenido %}
+<p><a href="/panel/interesados">← Interesados</a></p>
+<h1 class="h3">Registrar persona</h1>
+<p class="text-muted">Para alguien que se contactó por otro medio (por teléfono o en persona). Quien deja sus datos en el chat
+  ya queda registrado solo.</p>
+<form class="panel-formulario" method="post" action="/panel/interesados">
+  {{ csrf_oculto(csrf) }}
+  {{ campos_persona(texto) }}
+  <div class="row">
+    <div class="col-md-8">{{ seleccion("convocatoria", "Convocatoria que le interesa", opciones_convocatoria, valor=texto.convocatoria, vacia="Elige…") }}</div>
+    <div class="col-md-4">{{ seleccion("estado", "Estado del interés", estados_interes.items(), valor=texto.estado) }}</div>
+  </div>
+  {{ texto_largo("notas", "Notas", texto.notas, filas=3) }}
+  {{ boton("Registrar") }}
+</form>
+{% endblock %}

@@ -26,7 +26,10 @@ from app.aplicacion.panel.inscripcion import (
     ServiciosPerfiles,
     ServiciosTitulacion,
 )
+from app.aplicacion.panel.interesados import ServiciosInteresados
 from app.aplicacion.panel.pagos import ServiciosDescuentos, ServiciosMediosPago, ServiciosPlanes
+from app.aplicacion.panel.planillas import ServiciosPlanillas
+from app.adaptadores.salida.excel.planillas import PlanillasExcel
 from app.aplicacion.panel.intentos import LimiteDeIntentos
 from app.aplicacion.panel.puertos import (
     ArchivoGuardado,
@@ -38,6 +41,8 @@ from app.aplicacion.panel.puertos import (
     DescuentoGuardado,
     EnlaceRegistrado,
     FilaConvocatoria,
+    FilaSeguimiento,
+    FiltroSeguimiento,
     LugarDePrograma,
     MedioDePago,
     Modulo,
@@ -45,6 +50,7 @@ from app.aplicacion.panel.puertos import (
     Perfil,
     PerfilGuardado,
     Persona,
+    PersonaGuardada,
     Programa,
     ProgramaConResponsables,
     RequisitoGuardado,
@@ -54,6 +60,7 @@ from app.aplicacion.panel.usuarios import ServiciosUsuarios
 from app.dominio.archivos import ArchivoValidado, validar_archivo
 from app.dominio.convocatorias import DatosConvocatoria, DatosPrograma
 from app.dominio.docencia import DatosDocente, DatosModulo
+from app.dominio.interesados import DatosPersona, DatosSeguimiento
 from app.dominio.pagos import CuentaBancaria, Descuento, PlanDePago
 from app.dominio.procedimientos import DatosContacto, DatosPaso, DatosPerfil, DatosRequisito
 from app.dominio.errores import NoEncontrado, ReglaIncumplida
@@ -74,9 +81,11 @@ PERMISOS = {
         "duplicar_programa", "publicar_convocatoria", "ver_interesados", "editar_interesados",
         "confirmar_inscripciones", "enviar_invitaciones", "importar_planillas",
     },
+    # Migración 30: sobre las personas de su alcance, lo mismo que el coordinador.
     "responsable_academico": {
         "registrar_programa", "editar_programa", "duplicar_programa", "publicar_convocatoria",
-        "ver_interesados", "confirmar_inscripciones",
+        "ver_interesados", "confirmar_inscripciones", "editar_interesados", "importar_planillas",
+        "enviar_invitaciones",
     },
 }
 
@@ -159,6 +168,11 @@ class Estado:
     # Etapa 6. archivo → ArchivoGuardado; enlace web → EnlaceRegistrado.
     archivos: dict[int, ArchivoGuardado] = field(default_factory=dict)
     enlaces_web: dict[int, EnlaceRegistrado] = field(default_factory=dict)
+    # Etapa 7. persona → {datos, revision, canal, creado_en}; interés → {...}; inscripción → {...}.
+    personas: dict[int, dict] = field(default_factory=dict)
+    intereses: dict[int, dict] = field(default_factory=dict)
+    inscripciones: dict[int, dict] = field(default_factory=dict)
+    consentimientos: dict[tuple[int, str], dict] = field(default_factory=dict)
     asignaciones: set[tuple[int, int]] = field(default_factory=set)
     sesiones: dict[str, dict] = field(default_factory=dict)
     enlaces: dict[str, dict] = field(default_factory=dict)
@@ -697,6 +711,10 @@ class AlmacenEnMemoria:
     def leer(self, ruta) -> bytes | None:
         return self.guardados.get(ruta)
 
+    def descartar_carpeta(self, carpeta) -> None:
+        for ruta in [r for r in self.guardados if r.rpartition("/")[0] == carpeta]:
+            self.descartar(ruta)
+
 
 class ArchivosEnMemoria:
     def __init__(self, estado: Estado):
@@ -910,6 +928,142 @@ class ProgramasEnMemoria:
         self.e.asignaciones.discard((usuario_id, programa_id))
 
 
+class InteresadosEnMemoria:
+    """Imita la vista reporte_seguimiento (migraciones 26 y 30) y las barreras de la base:
+    celular único, un interés por persona y convocatoria, una inscripción vigente."""
+
+    def __init__(self, estado: Estado):
+        self.e = estado
+
+    def _nuevo_id(self) -> int:
+        nuevo = self.e.siguiente_id
+        self.e.siguiente_id += 1
+        return nuevo
+
+    def _fila(self, persona_id: int, convocatoria_id: int | None, futuro_id: int | None) -> FilaSeguimiento:
+        p = self.e.personas[persona_id]
+        interes_id, interes = next(((i, x) for i, x in self.e.intereses.items()
+                                    if x["interesado"] == persona_id and x["convocatoria"] == convocatoria_id
+                                    and x["futuro"] == futuro_id), (None, None))
+        inscripciones = sorted(((i, s) for i, s in self.e.inscripciones.items()
+                                if s["interesado"] == persona_id and s["convocatoria"] == convocatoria_id
+                                and convocatoria_id is not None),
+                               key=lambda par: (par[1]["retirada"] is None, par[1]["en"]), reverse=True)
+        ins_id, ins = inscripciones[0] if inscripciones else (None, None)
+        vigente = ins is not None and ins["retirada"] is None
+        if convocatoria_id is not None:
+            c = self.e.convocatorias[convocatoria_id]
+            programa_id, version = c["programa"], c["datos"].numero_version
+        else:
+            programa_id, version = futuro_id, None
+        perfil = (ins or {}).get("perfil") or (interes or {}).get("perfil")
+        return FilaSeguimiento(
+            persona_id, p["revision"], p["datos"], programa_id, self.e.nombres_programa[programa_id], version,
+            "actual" if convocatoria_id else "futura",
+            self.e.perfiles[perfil]["nombre"] if perfil else None,
+            interes["estado"] if interes else None,
+            "no_aplica" if convocatoria_id is None else "sin_confirmar" if ins is None
+            else "confirmada" if vigente else "retirada",
+            interes["creado_en"] if interes else None, ins["en"] if ins else None,
+            convocatoria_id, futuro_id, interes_id, interes["revision"] if interes else None,
+            interes["notas"] if interes else None, interes["perfil"] if interes else None,
+            ins_id if vigente else None, ins["perfil"] if vigente else None)
+
+    def _todas(self) -> list[FilaSeguimiento]:
+        claves = {(x["interesado"], x["convocatoria"], x["futuro"]) for x in self.e.intereses.values()}
+        claves |= {(s["interesado"], s["convocatoria"], None) for s in self.e.inscripciones.values()}
+        return [self._fila(*c) for c in sorted(claves, key=lambda c: (c[0], c[1] or 0, c[2] or 0))]
+
+    def listar(self, programas, filtro: FiltroSeguimiento) -> list[FilaSeguimiento]:
+        def pasa(f: FilaSeguimiento) -> bool:
+            return (f.programa_id in programas
+                    and filtro.programa_id in (None, f.programa_id)
+                    and filtro.convocatoria_id in (None, f.convocatoria_id)
+                    and filtro.interes_en in (None, f.interes_en)
+                    and filtro.estado_interes in (None, f.estado_interes)
+                    and filtro.estado_inscripcion in (None, f.estado_inscripcion))
+        return [f for f in self._todas() if pasa(f)]
+
+    def filas_de(self, interesado_ids) -> list[FilaSeguimiento]:
+        return [f for f in self._todas() if f.interesado_id in interesado_ids]
+
+    def _guardada(self, persona_id: int) -> PersonaGuardada:
+        p = self.e.personas[persona_id]
+        return PersonaGuardada(persona_id, p["datos"], p["revision"], p["canal"], p["creado_en"])
+
+    def persona(self, interesado_id) -> PersonaGuardada | None:
+        return self._guardada(interesado_id) if interesado_id in self.e.personas else None
+
+    def por_telefono(self, telefonos) -> dict[str, PersonaGuardada]:
+        return {p["datos"].telefono: self._guardada(i) for i, p in self.e.personas.items()
+                if p["datos"].telefono in telefonos}
+
+    def _exigir_celular_libre(self, telefono: str, salvo_id: int | None = None) -> None:
+        if any(p["datos"].telefono == telefono and i != salvo_id for i, p in self.e.personas.items()):
+            raise ReglaIncumplida("Ya existe un registro con esos datos.")  # UNIQUE (telefono)
+
+    def crear_persona(self, datos, canal) -> int:
+        self._exigir_celular_libre(datos.telefono)
+        persona_id = self._nuevo_id()
+        self.e.personas[persona_id] = {"datos": datos, "revision": 1, "canal": canal,
+                                       "creado_en": datetime(2026, 12, 1, tzinfo=UTC)}
+        return persona_id
+
+    def actualizar_persona(self, interesado_id, revision, datos) -> bool:
+        p = self.e.personas[interesado_id]
+        if p["revision"] != revision:
+            return False
+        self._exigir_celular_libre(datos.telefono, interesado_id)
+        if p["datos"] != datos:  # como el disparador: solo cambia si algo cambió
+            p["datos"], p["revision"] = datos, revision + 1
+        return True
+
+    def _interes(self, persona_id, convocatoria_id, futuro_id, seguimiento, perfil_id) -> int:
+        if any(x["interesado"] == persona_id and x["convocatoria"] == convocatoria_id and x["futuro"] == futuro_id
+               for x in self.e.intereses.values()):
+            raise ReglaIncumplida("Ya existe un registro con esos datos.")  # intereses_por_convocatoria
+        interes_id = self._nuevo_id()
+        self.e.intereses[interes_id] = {"interesado": persona_id, "convocatoria": convocatoria_id,
+                                        "futuro": futuro_id, "estado": seguimiento.estado,
+                                        "notas": seguimiento.notas, "perfil": perfil_id, "revision": 1,
+                                        "creado_en": datetime(2026, 12, 1, tzinfo=UTC)}
+        return interes_id
+
+    def crear_interes(self, interesado_id, convocatoria_id, seguimiento, perfil_id) -> int:
+        return self._interes(interesado_id, convocatoria_id, None, seguimiento, perfil_id)
+
+    def actualizar_interes(self, interes_id, revision, seguimiento, perfil_id) -> bool:
+        x = self.e.intereses[interes_id]
+        if x["revision"] != revision:
+            return False
+        x.update(estado=seguimiento.estado, notas=seguimiento.notas, perfil=perfil_id, revision=revision + 1)
+        return True
+
+    def confirmar_inscripcion(self, interesado_id, convocatoria_id, perfil_id, confirmado_por, momento) -> int:
+        if any(s["interesado"] == interesado_id and s["convocatoria"] == convocatoria_id and s["retirada"] is None
+               for s in self.e.inscripciones.values()):
+            raise ReglaIncumplida("Ya existe un registro con esos datos.")  # inscripciones_vigente_unica
+        inscripcion_id = self._nuevo_id()
+        self.e.inscripciones[inscripcion_id] = {"interesado": interesado_id, "convocatoria": convocatoria_id,
+                                                "perfil": perfil_id, "por": confirmado_por, "en": momento,
+                                                "retirada": None}
+        return inscripcion_id
+
+    def cambiar_perfil_inscripcion(self, inscripcion_id, perfil_id) -> None:
+        self.e.inscripciones[inscripcion_id]["perfil"] = perfil_id
+
+    def retirar_inscripcion(self, inscripcion_id, momento) -> None:
+        s = self.e.inscripciones[inscripcion_id]
+        s["retirada"] = max(momento, s["en"])
+
+    def consentir_seguimiento(self, interesado_id, origen) -> None:
+        self.e.consentimientos.setdefault((interesado_id, "seguimiento"), {"origen": origen, "retirado": None})
+
+    def perfiles(self) -> list[Perfil]:
+        return [Perfil(i, p["nombre"], p["activo"]) for i, p in sorted(self.e.perfiles.items(),
+                                                                         key=lambda par: par[1]["orden"])]
+
+
 class UnidadEnMemoria:
     def __init__(self, base: BaseEnMemoria):
         self.base = base
@@ -935,6 +1089,7 @@ class UnidadEnMemoria:
         self.catalogos = CatalogosEnMemoria(self._copia)
         self.archivos = ArchivosEnMemoria(self._copia)
         self.enlaces_web = EnlacesWebEnMemoria(self._copia)
+        self.interesados = InteresadosEnMemoria(self._copia)
         return self
 
     def confirmar(self) -> None:
@@ -967,6 +1122,8 @@ class Panel:
     archivos: ServiciosArchivos
     qr_pago: ServiciosQrPago
     enlaces: ServiciosEnlaces
+    interesados: ServiciosInteresados
+    planillas: ServiciosPlanillas
 
     def aplicacion(self, cookies_seguras: bool = False) -> FastAPI:
         aplicacion = FastAPI()
@@ -976,7 +1133,8 @@ class Panel:
                        planes=self.planes, medios_pago=self.medios_pago, descuentos=self.descuentos,
                        inscripcion=self.inscripcion, titulacion=self.titulacion, perfiles=self.perfiles,
                        contactos=self.contactos, archivos=self.archivos, qr_pago=self.qr_pago,
-                       enlaces=self.enlaces, cookies_seguras=cookies_seguras)
+                       enlaces=self.enlaces, interesados=self.interesados, planillas=self.planillas,
+                       cookies_seguras=cookies_seguras)
         return aplicacion
 
     def agregar_convocatoria(self, programa_id: int, version: int, **opciones) -> int:
@@ -1027,6 +1185,26 @@ class Panel:
     def modulos(self, convocatoria_id: int) -> list[Modulo]:
         return ModulosEnMemoria(self.base.estado).listar(convocatoria_id)
 
+    def agregar_persona(self, nombres: str, telefono: str, convocatoria_id: int | None = None,
+                        programa_futuro_id: int | None = None, perfil_id: int | None = None,
+                        canal: str = "web", **datos) -> int:
+        """Una persona que dejó sus datos en el chat, con su interés en una convocatoria
+        (o en la versión futura de un programa)."""
+        repo = InteresadosEnMemoria(self.base.estado)
+        persona = repo.crear_persona(DatosPersona(nombres, telefono, **datos), canal)
+        if convocatoria_id is not None:
+            repo.crear_interes(persona, convocatoria_id, DatosSeguimiento(), perfil_id)
+        if programa_futuro_id is not None:
+            repo._interes(persona, None, programa_futuro_id, DatosSeguimiento(), perfil_id)
+        return persona
+
+    def inscribir(self, persona_id: int, convocatoria_id: int, perfil_id: int = 2) -> int:
+        return InteresadosEnMemoria(self.base.estado).confirmar_inscripcion(
+            persona_id, convocatoria_id, perfil_id, 1, self.reloj.ahora())
+
+    def filas(self, persona_id: int) -> list[FilaSeguimiento]:
+        return InteresadosEnMemoria(self.base.estado).filas_de([persona_id])
+
 
 def crear_panel() -> Panel:
     base, reloj, hashes, correo = BaseEnMemoria(), RelojFijo(), HashFalso(), CorreoEnMemoria()
@@ -1044,4 +1222,6 @@ def crear_panel() -> Panel:
                  ServiciosPlanes(nueva_unidad), ServiciosMediosPago(nueva_unidad), ServiciosDescuentos(nueva_unidad),
                  ServiciosInscripcion(nueva_unidad), ServiciosTitulacion(nueva_unidad), ServiciosPerfiles(nueva_unidad),
                  ServiciosContactos(nueva_unidad), almacen, ServiciosArchivos(nueva_unidad, almacen, maximo),
-                 ServiciosQrPago(nueva_unidad, almacen, maximo), ServiciosEnlaces(nueva_unidad))
+                 ServiciosQrPago(nueva_unidad, almacen, maximo), ServiciosEnlaces(nueva_unidad),
+                 ServiciosInteresados(nueva_unidad, reloj),
+                 ServiciosPlanillas(nueva_unidad, PlanillasExcel(), almacen, reloj))

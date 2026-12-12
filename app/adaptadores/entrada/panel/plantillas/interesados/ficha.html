@@ -1,0 +1,100 @@
+{% extends "base.html" %}
+{% from "componentes/formulario.html" import csrf_oculto, boton, campo, seleccion, texto_largo %}
+{% from "componentes/dialogo.html" import abrir_dialogo, confirmar %}
+{% from "interesados/_campos_persona.html" import campos_persona %}
+{% set p = f.persona %}
+{% block titulo %}{{ p.datos.nombres }} {{ p.datos.apellidos or "" }}{% endblock %}
+{% block contenido %}
+<p><a href="/panel/interesados">← Interesados</a></p>
+<h1 class="h3 mb-1">{{ p.datos.nombres }} {{ p.datos.apellidos or "" }}</h1>
+<p class="text-muted small">Registrada el {{ p.creado_en | fecha_hora }} · origen: {{ p.canal_origen }}</p>
+
+{#- --- Datos personales ---------------------------------------------------------------- -#}
+<section class="card mb-4" aria-labelledby="titulo-datos">
+  <div class="card-body">
+    <h2 class="h5" id="titulo-datos">Datos de la persona</h2>
+    {% if usuario.puede("editar_interesados") %}
+    <form class="panel-formulario" method="post" action="/panel/interesados/{{ p.id }}">
+      {{ csrf_oculto(csrf) }}
+      <input type="hidden" name="revision" value="{{ p.revision }}">
+      {{ campos_persona(texto) }}
+      {{ boton("Guardar datos") }}
+    </form>
+    {% else %}
+    <dl class="row mb-0">
+      <dt class="col-sm-3">Celular</dt><dd class="col-sm-9">{{ p.datos.telefono }}</dd>
+      <dt class="col-sm-3">Correo</dt><dd class="col-sm-9">{{ p.datos.correo or "—" }}</dd>
+      <dt class="col-sm-3">País</dt><dd class="col-sm-9">{{ p.datos.pais or "—" }}</dd>
+      <dt class="col-sm-3">Departamento</dt><dd class="col-sm-9">{{ p.datos.departamento_residencia or "—" }}</dd>
+      <dt class="col-sm-3">Lugar de titulación</dt><dd class="col-sm-9">{{ p.datos.lugar_titulacion or "—" }}</dd>
+    </dl>
+    {% endif %}
+  </div>
+</section>
+
+{#- --- Intereses e inscripciones ----------------------------------------------------- -#}
+<h2 class="h5">Programas de interés</h2>
+{% for fila in f.filas %}
+<section class="card mb-3">
+  <div class="card-body">
+    <h3 class="h6">{{ fila.programa }} · {{ "versión %d" % fila.numero_version if fila.numero_version else "versión futura" }}</h3>
+    <p class="small text-muted mb-2">Interés registrado: {{ fila.interes_registrado_en | fecha_hora }}
+      {% if fila.perfil %} · perfil: {{ fila.perfil }}{% endif %}</p>
+
+    {% if fila.interes_id and usuario.puede("editar_interesados") %}
+    <form class="panel-formulario row g-2 align-items-end" method="post"
+          action="/panel/interesados/{{ p.id }}/intereses/{{ fila.interes_id }}">
+      {{ csrf_oculto(csrf) }}
+      <input type="hidden" name="revision" value="{{ fila.revision_interes }}">
+      <div class="col-md-4">{{ seleccion("estado", "Estado del interés", estados_interes.items(), valor=fila.estado_interes) }}</div>
+      <div class="col-md-8">{{ texto_largo("notas", "Notas", fila.notas, filas=2) }}</div>
+      <div class="col-12">{{ boton("Guardar seguimiento", "outline-primary") }}</div>
+    </form>
+    {% elif fila.interes_id %}
+    <p class="mb-1">Estado: {{ estados_interes[fila.estado_interes] }}</p>
+    {% if fila.notas %}<p class="small">{{ fila.notas }}</p>{% endif %}
+    {% endif %}
+
+    {% if fila.convocatoria_id %}
+    <div class="border-top pt-3 mt-3">
+      {% if fila.inscripcion_id %}
+      <p class="mb-2"><span class="badge text-bg-success">Inscripción confirmada</span>
+        el {{ fila.confirmado_en | fecha_hora }}</p>
+      {% if usuario.puede("confirmar_inscripciones") %}
+      {{ abrir_dialogo("retirar-%d" % fila.convocatoria_id, "Retirar la inscripción") }}
+      {{ confirmar("retirar-%d" % fila.convocatoria_id, "Retirar la inscripción",
+                   "La inscripción queda en su historial como retirada. Se puede volver a confirmar después.",
+                   "/panel/interesados/%d/inscripciones/%d/retirar" % (p.id, fila.convocatoria_id), csrf, boton="Retirar") }}
+      {% endif %}
+      {% else %}
+      <p class="mb-2">Inscripción: {{ estados_inscripcion[fila.estado_inscripcion] }}</p>
+      {% if usuario.puede("confirmar_inscripciones") %}
+      <form class="panel-formulario row g-2 align-items-end" method="post"
+            action="/panel/interesados/{{ p.id }}/inscripciones/{{ fila.convocatoria_id }}">
+        {{ csrf_oculto(csrf) }}
+        <div class="col-md-5">{{ seleccion("perfil", "Perfil con el que se inscribe", opciones_perfil, valor=fila.perfil_interes_id or "", vacia="Elige…") }}</div>
+        <div class="col-md-4">{{ campo("fecha_inscripcion", "Fecha de inscripción", tipo="date", valor=hoy, atributos={"max": hoy}) }}</div>
+        <div class="col-md-3 mb-3">{{ boton("Confirmar inscripción", "success") }}</div>
+      </form>
+      {% endif %}
+      {% endif %}
+    </div>
+    {% endif %}
+  </div>
+</section>
+{% endfor %}
+
+{% if usuario.puede("editar_interesados") and opciones_nueva %}
+<section class="card mb-4" aria-labelledby="titulo-agregar">
+  <div class="card-body">
+    <h2 class="h6" id="titulo-agregar">Agregar interés en otra convocatoria</h2>
+    <form class="panel-formulario row g-2 align-items-end" method="post" action="/panel/interesados/{{ p.id }}/intereses">
+      {{ csrf_oculto(csrf) }}
+      <div class="col-md-6">{{ seleccion("convocatoria", "Convocatoria", opciones_nueva, vacia="Elige…") }}</div>
+      <div class="col-md-3">{{ seleccion("estado", "Estado", estados_interes.items(), valor="nuevo") }}</div>
+      <div class="col-md-3 mb-3">{{ boton("Agregar", "outline-primary") }}</div>
+    </form>
+  </div>
+</section>
+{% endif %}
+{% endblock %}

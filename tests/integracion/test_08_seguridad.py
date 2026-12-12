@@ -52,8 +52,12 @@ def test_permisos_del_responsable_academico(bd):
     )}
     # Migración 10: también publica. Migración 22: también ve interesados y confirma
     # inscripciones dentro de su alcance; las cuentas solo las gestiona el administrador.
+    # Migración 30 (decisión del 12/12/2026): sobre las personas de su alcance hace lo
+    # mismo que el coordinador (editar, planillas e invitaciones). La configuración
+    # institucional y las asignaciones siguen siendo solo del coordinador.
     assert {"registrar_programa", "editar_programa", "duplicar_programa", "publicar_convocatoria",
-            "ver_interesados", "confirmar_inscripciones"} == permisos
+            "ver_interesados", "confirmar_inscripciones", "editar_interesados", "importar_planillas",
+            "enviar_invitaciones"} == permisos
 
 
 # --- Sin auditoría (migración 12) ----------------------------------------------------------

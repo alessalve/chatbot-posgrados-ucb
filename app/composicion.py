@@ -12,6 +12,7 @@ from datetime import timedelta
 from time import perf_counter
 
 from app.adaptadores.salida.archivos.disco import AlmacenEnDisco
+from app.adaptadores.salida.excel.planillas import PlanillasExcel
 from app.adaptadores.salida.correo.consola import CorreoEnConsola
 from app.adaptadores.salida.correo.smtp import CorreoSmtp
 from app.adaptadores.salida.ollama.clasificador_temas import ClasificadorTemasEmbeddings
@@ -29,6 +30,7 @@ from app.adaptadores.salida.postgres.conversaciones import RegistroConversacione
 from app.adaptadores.salida.postgres.inscripcion import InscripcionPostgres
 from app.adaptadores.salida.postgres.interesados import InteresadosPostgres
 from app.adaptadores.salida.postgres.oferta import OfertaPostgres
+from app.adaptadores.salida.postgres.seguimiento import UnidadDeTrabajoInteresadosPostgres
 from app.adaptadores.salida.reloj import RelojDelSistema
 from app.adaptadores.salida.seguridad.argon2 import HashArgon2
 from app.aplicacion.chat.atencion import ServiciosChat
@@ -40,6 +42,8 @@ from app.aplicacion.panel.archivos import ServiciosArchivos, ServiciosQrPago
 from app.aplicacion.panel.academico import ServiciosAcademicos, ServiciosDocentes
 from app.aplicacion.panel.convocatorias import ServiciosConvocatorias, ServiciosProgramas
 from app.aplicacion.panel.enlaces import ServiciosEnlaces
+from app.aplicacion.panel.interesados import ServiciosInteresados
+from app.aplicacion.panel.planillas import ServiciosPlanillas
 from app.aplicacion.panel.inscripcion import (
     ServiciosContactos,
     ServiciosInscripcion,
@@ -73,6 +77,8 @@ class ServiciosPanel:
     archivos: ServiciosArchivos
     qr_pago: ServiciosQrPago
     enlaces: ServiciosEnlaces
+    interesados: ServiciosInteresados
+    planillas: ServiciosPlanillas
 
 
 @dataclass(frozen=True)
@@ -188,6 +194,9 @@ def construir_panel(config: Configuracion, conectar: Conectar) -> ServiciosPanel
     def nueva_unidad_archivos() -> UnidadDeTrabajoArchivosPostgres:
         return UnidadDeTrabajoArchivosPostgres(conectar)
 
+    def nueva_unidad_interesados() -> UnidadDeTrabajoInteresadosPostgres:
+        return UnidadDeTrabajoInteresadosPostgres(conectar)
+
     almacen = AlmacenEnDisco(config.almacenamiento)
     maximo = config.archivos_tamano_maximo
 
@@ -200,7 +209,9 @@ def construir_panel(config: Configuracion, conectar: Conectar) -> ServiciosPanel
                           ServiciosPerfiles(nueva_unidad_inscripcion), ServiciosContactos(nueva_unidad_inscripcion),
                           ServiciosArchivos(nueva_unidad_archivos, almacen, maximo),
                           ServiciosQrPago(nueva_unidad_archivos, almacen, maximo),
-                          ServiciosEnlaces(nueva_unidad_archivos))
+                          ServiciosEnlaces(nueva_unidad_archivos),
+                          ServiciosInteresados(nueva_unidad_interesados, reloj),
+                          ServiciosPlanillas(nueva_unidad_interesados, PlanillasExcel(), almacen, reloj))
 
 
 def precalentar(componentes: Componentes) -> None:

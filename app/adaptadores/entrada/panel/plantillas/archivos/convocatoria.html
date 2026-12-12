@@ -30,7 +30,7 @@
   <div class="card-body">
     <h2 class="h5" id="titulo-grupo">Grupo de WhatsApp de estudiantes (opcional)</h2>
     <p class="small text-muted">Si la coordinación crea un grupo para esta versión, pega aquí su enlace de invitación.
-      El chat no lo comparte con nadie: se envía solo a los inscritos que aceptan recibirlo, desde «Invitaciones».</p>
+      El chat no lo comparte con nadie: se envía solo a los inscritos, cuando se active su envío desde «Invitaciones».</p>
     <form class="panel-formulario" method="post" action="/panel/convocatorias/{{ c.id }}/grupo">
       {{ csrf_oculto(csrf) }}
       {{ campo("url", "Enlace de invitación", valor=texto.url, tipo="url", requerido=True,

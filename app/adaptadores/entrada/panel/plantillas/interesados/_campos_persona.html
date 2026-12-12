@@ -1,0 +1,13 @@
+{% from "componentes/formulario.html" import campo %}
+{% macro campos_persona(texto) -%}
+<div class="row">
+  <div class="col-md-6">{{ campo("nombres", "Nombres", valor=texto.nombres, requerido=True) }}</div>
+  <div class="col-md-6">{{ campo("apellidos", "Apellidos", valor=texto.apellidos) }}</div>
+  <div class="col-md-6">{{ campo("telefono", "Celular", valor=texto.telefono, tipo="tel", requerido=True,
+                                 ayuda="8 dígitos si es de Bolivia (71234567) o con + y el código de país.") }}</div>
+  <div class="col-md-6">{{ campo("correo", "Correo", valor=texto.correo, tipo="email") }}</div>
+  <div class="col-md-4">{{ campo("pais", "País", valor=texto.pais) }}</div>
+  <div class="col-md-4">{{ campo("departamento_residencia", "Departamento de residencia", valor=texto.departamento_residencia) }}</div>
+  <div class="col-md-4">{{ campo("lugar_titulacion", "Lugar de titulación", valor=texto.lugar_titulacion) }}</div>
+</div>
+{%- endmacro %}

@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% from "componentes/formulario.html" import csrf_oculto, boton %}
+{% block titulo %}Subir planilla{% endblock %}
+{% block contenido %}
+<p><a href="/panel/interesados">← Interesados</a></p>
+<h1 class="h3">Subir planilla de seguimiento</h1>
+
+{% macro tabla(filas) -%}
+<div class="table-responsive">
+<table class="table table-sm align-middle">
+  <thead><tr><th>Hoja</th><th>Fila</th><th>Persona</th><th>Resultado</th><th>Detalle</th></tr></thead>
+  <tbody>
+  {% for r in filas %}
+    <tr class="panel-previa-{{ r.estado }}">
+      <td>{{ r.hoja }}</td><td>{{ r.fila }}</td><td>{{ r.persona }}</td>
+      <td><span class="badge {{ {'cambiara': 'text-bg-primary', 'nueva': 'text-bg-success', 'sin_cambios': 'text-bg-light',
+                                 'conflicto': 'text-bg-warning', 'error': 'text-bg-danger'}[r.estado] }}">{{ r.nombre_estado }}</span></td>
+      <td>{{ r.detalle | join(" · ") }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{%- endmacro %}
+
+{% macro resumen(r) -%}
+<ul class="list-inline">
+  {% for estado, cantidad in r.items() %}
+  <li class="list-inline-item"><strong>{{ cantidad }}</strong> {{ nombres_estado[estado] | lower }}</li>
+  {% endfor %}
+</ul>
+{%- endmacro %}
+
+{% if aplicada %}
+  <div class="alert alert-success">Planilla aplicada: {{ aplicada.aplicables }} fila(s) guardadas.</div>
+  {{ resumen(aplicada.resumen) }}
+  {{ tabla(aplicada.filas | rejectattr("estado", "equalto", "sin_cambios") | list) }}
+  <a class="btn btn-primary" href="/panel/interesados">Volver a interesados</a>
+{% elif previa %}
+  <p>Esto es lo que pasará. <strong>Todavía no se guardó nada.</strong> Solo se aplican las filas que cambian o son nuevas;
+    los conflictos y errores se dejan como están.</p>
+  {{ resumen(previa.resumen) }}
+  {{ tabla(previa.filas | rejectattr("estado", "equalto", "sin_cambios") | list) }}
+  <div class="d-flex gap-2">
+    {% if previa.aplicables %}
+    <form method="post" action="/panel/planillas/confirmar">
+      {{ csrf_oculto(csrf) }}<input type="hidden" name="ruta" value="{{ previa.ruta }}">
+      {{ boton("Aplicar %d fila(s)" % previa.aplicables, "success") }}
+    </form>
+    {% endif %}
+    <form method="post" action="/panel/planillas/descartar">
+      {{ csrf_oculto(csrf) }}<input type="hidden" name="ruta" value="{{ previa.ruta }}">
+      {{ boton("Descartar", "outline-secondary") }}
+    </form>
+  </div>
+{% else %}
+  <p class="text-muted">Sube la planilla que descargaste de «Interesados», con tus cambios. Antes de guardar, el panel muestra
+    fila por fila qué va a cambiar.</p>
+  <form class="panel-formulario" method="post" action="/panel/planillas" enctype="multipart/form-data">
+    {{ csrf_oculto(csrf) }}
+    <div class="mb-3">
+      <label class="form-label" for="campo-archivo">Planilla (.xlsx)</label>
+      <input class="form-control" id="campo-archivo" name="archivo" type="file" required
+             accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet">
+    </div>
+    {{ boton("Ver qué cambiará") }}
+  </form>
+{% endif %}
+{% endblock %}

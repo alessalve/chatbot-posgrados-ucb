@@ -14,7 +14,8 @@ import secrets
 from pathlib import Path
 
 CARPETA_VALIDA = re.compile(r"[a-z0-9_]+(/[a-z0-9_]+)*")
-EXTENSIONES_VALIDAS = frozenset({"pdf", "png", "jpg"})
+# xlsx: la planilla subida, que espera en planillas/<usuario>/ hasta que se confirma (etapa 7).
+EXTENSIONES_VALIDAS = frozenset({"pdf", "png", "jpg", "xlsx"})
 
 
 class AlmacenEnDisco:
@@ -45,3 +46,14 @@ class AlmacenEnDisco:
     def leer(self, ruta: str) -> bytes | None:
         archivo = self._dentro(ruta)
         return archivo.read_bytes() if archivo.is_file() else None
+
+    def descartar_carpeta(self, carpeta: str) -> None:
+        """Borra los archivos de una carpeta (no las subcarpetas): la planilla pendiente
+        anterior de una persona, que lleva datos personales."""
+        if not CARPETA_VALIDA.fullmatch(carpeta):
+            raise ValueError("Carpeta no admitida.")
+        directorio = self._dentro(carpeta)
+        if directorio.is_dir():
+            for archivo in directorio.iterdir():
+                if archivo.is_file():
+                    archivo.unlink(missing_ok=True)

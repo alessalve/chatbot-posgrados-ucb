@@ -15,6 +15,7 @@ from app.adaptadores.entrada.panel.rutas.archivos import crear_router_archivos
 from app.adaptadores.entrada.panel.rutas.academico import crear_router_academico
 from app.adaptadores.entrada.panel.rutas.convocatorias import crear_router_convocatorias
 from app.adaptadores.entrada.panel.rutas.inscripcion import crear_router_inscripcion
+from app.adaptadores.entrada.panel.rutas.interesados import crear_router_interesados
 from app.adaptadores.entrada.panel.rutas.pagos import crear_router_pagos
 from app.adaptadores.entrada.panel.rutas.usuarios import crear_router_usuarios
 from app.adaptadores.entrada.panel.seguridad import CabecerasDelPanel, LimiteDeCuerpo
@@ -31,7 +32,9 @@ from app.aplicacion.panel.inscripcion import (
     ServiciosPerfiles,
     ServiciosTitulacion,
 )
+from app.aplicacion.panel.interesados import ServiciosInteresados
 from app.aplicacion.panel.pagos import ServiciosDescuentos, ServiciosMediosPago, ServiciosPlanes
+from app.aplicacion.panel.planillas import ServiciosPlanillas
 from app.aplicacion.panel.usuarios import ServiciosUsuarios
 
 CARPETA_ESTATICOS = Path(__file__).resolve().parent / "estaticos"
@@ -45,7 +48,8 @@ def instalar_panel(aplicacion: FastAPI, *, acceso: ServiciosAcceso, usuarios: Se
                    planes: ServiciosPlanes, medios_pago: ServiciosMediosPago, descuentos: ServiciosDescuentos,
                    inscripcion: ServiciosInscripcion, titulacion: ServiciosTitulacion, perfiles: ServiciosPerfiles,
                    contactos: ServiciosContactos, archivos: ServiciosArchivos, qr_pago: ServiciosQrPago,
-                   enlaces: ServiciosEnlaces, cookies_seguras: bool) -> None:
+                   enlaces: ServiciosEnlaces, interesados: ServiciosInteresados, planillas: ServiciosPlanillas,
+                   cookies_seguras: bool) -> None:
     """Agrega al backend las rutas, los estáticos, las cabeceras y los errores del panel.
 
     `cookies_seguras` es True cuando el sitio se publica con HTTPS."""
@@ -67,3 +71,4 @@ def instalar_panel(aplicacion: FastAPI, *, acceso: ServiciosAcceso, usuarios: Se
     aplicacion.include_router(crear_router_pagos(vistas, planes, medios_pago, descuentos, autenticacion))
     aplicacion.include_router(crear_router_inscripcion(vistas, inscripcion, titulacion, perfiles, contactos,
                                                        autenticacion))
+    aplicacion.include_router(crear_router_interesados(vistas, interesados, planillas, autenticacion))

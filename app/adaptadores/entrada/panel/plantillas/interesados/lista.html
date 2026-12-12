@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% from "componentes/formulario.html" import seleccion %}
+{% block titulo %}Interesados{% endblock %}
+{% block contenido %}
+<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+  <h1 class="h3 mb-0">Interesados</h1>
+  <div class="d-flex gap-2 flex-wrap">
+    {% if usuario.puede("editar_interesados") %}
+    <a class="btn btn-outline-primary" href="/panel/interesados/nueva">Registrar persona</a>
+    {% endif %}
+    {% if usuario.puede("importar_planillas") %}
+    <a class="btn btn-outline-primary" href="/panel/planillas">Subir planilla</a>
+    {% endif %}
+    <a class="btn btn-primary" href="/panel/interesados/planilla{{ '?' ~ consulta if consulta }}"
+       title="Descarga las personas del filtro actual. La planilla lleva datos personales: guárdala en un lugar seguro.">
+      Descargar planilla (.xlsx)</a>
+  </div>
+</div>
+<p class="small text-muted">La planilla descargada lleva datos personales (nombre, celular, correo): guárdala en un lugar
+  seguro y no la compartas.</p>
+
+<form class="row g-2 align-items-end mb-3" method="get" action="/panel/interesados"
+      hx-get="/panel/interesados" hx-trigger="change" hx-target="#contenido-filtrado" hx-select="#contenido-filtrado"
+      hx-swap="outerHTML" hx-push-url="true">
+  <div class="col-md-4">{{ seleccion("programa", "Programa", opciones_programa, valor=filtro.programa_id or "", vacia="Todos") }}</div>
+  <div class="col-md-4">{{ seleccion("convocatoria", "Convocatoria", opciones_convocatoria, valor=filtro.convocatoria_id or "", vacia="Todas") }}</div>
+  <div class="col-md-4">{{ seleccion("interes_en", "Interés en", interes_en.items(), valor=filtro.interes_en or "", vacia="Actual y futura") }}</div>
+  <div class="col-md-4">{{ seleccion("estado_interes", "Estado del interés", estados_interes.items(), valor=filtro.estado_interes or "", vacia="Todos") }}</div>
+  <div class="col-md-4">{{ seleccion("estado_inscripcion", "Inscripción", [("sin_confirmar", "Sin confirmar"), ("confirmada", "Confirmada"), ("retirada", "Retirada")], valor=filtro.estado_inscripcion or "", vacia="Todas") }}</div>
+  <div class="col-md-4 mb-3"><noscript><button class="btn btn-outline-secondary" type="submit">Filtrar</button></noscript></div>
+</form>
+
+<div id="contenido-filtrado">
+{% if listado.recortado %}
+<div class="alert alert-warning">Hay más de {{ listado.filas | length }} personas con este filtro: se muestran las primeras.
+  Afina el filtro, o descarga la planilla (lleva todas).</div>
+{% endif %}
+{% if listado.filas %}
+<div class="table-responsive">
+<table class="table align-middle">
+  <thead><tr><th>Persona</th><th>Celular</th><th>Programa</th><th>Interés</th><th>Inscripción</th><th>Registrado</th><th></th></tr></thead>
+  <tbody>
+  {% for f in listado.filas %}
+    <tr>
+      <td>{{ f.persona.nombres }} {{ f.persona.apellidos or "" }}</td>
+      <td>{{ f.persona.telefono }}</td>
+      <td>{{ f.programa }} · {{ "versión %d" % f.numero_version if f.numero_version else "versión futura" }}</td>
+      <td>{{ estados_interes.get(f.estado_interes, "—") }}{% if f.perfil %}<br><span class="small text-muted">{{ f.perfil }}</span>{% endif %}</td>
+      <td>{{ estados_inscripcion[f.estado_inscripcion] }}</td>
+      <td>{{ f.interes_registrado_en | fecha_hora }}</td>
+      <td><a class="btn btn-sm btn-outline-primary" href="/panel/interesados/{{ f.interesado_id }}">Abrir</a></td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% else %}
+<p class="text-muted">No hay personas con esos filtros.</p>
+{% endif %}
+</div>
+{% endblock %}

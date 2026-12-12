@@ -14,6 +14,7 @@ from typing import Protocol, Self
 from app.dominio.archivos import ArchivoValidado, TipoArchivo, TipoEnlace
 from app.dominio.convocatorias import DatosConvocatoria, DatosPrograma
 from app.dominio.docencia import DatosDocente, DatosModulo
+from app.dominio.interesados import DatosPersona, DatosSeguimiento
 from app.dominio.pagos import CuentaBancaria, Descuento, PlanDePago
 from app.dominio.procedimientos import DatosContacto, DatosPaso, DatosPerfil, DatosRequisito
 from app.dominio.oferta import EstadoOferta
@@ -642,6 +643,10 @@ class AlmacenArchivos(Protocol):
         """El contenido, o None si el archivo físico ya no está."""
         ...
 
+    def descartar_carpeta(self, carpeta: str) -> None:
+        """Borra los archivos de una carpeta: la planilla pendiente anterior (etapa 7)."""
+        ...
+
 
 @dataclass(frozen=True)
 class ArchivoGuardado:
@@ -725,3 +730,139 @@ class UnidadDeTrabajoArchivos(UnidadDeTrabajo, Protocol):
 
 
 NuevaUnidadArchivos = Callable[[], UnidadDeTrabajoArchivos]
+
+
+# --- Etapa 7: interesados, inscripciones y planillas ---------------------------------------
+
+
+@dataclass(frozen=True)
+class FilaSeguimiento:
+    """Una fila de la vista reporte_seguimiento: una persona en una convocatoria (o en la
+    versión futura de un programa), con su seguimiento y su inscripción vigente."""
+
+    interesado_id: int
+    revision_interesado: int
+    persona: DatosPersona
+    programa_id: int
+    programa: str
+    numero_version: int | None  # None: interés en una versión futura
+    interes_en: str  # actual | futura
+    perfil: str | None
+    estado_interes: str | None  # None: inscrita sin haber registrado un interés
+    estado_inscripcion: str  # sin_confirmar | confirmada | retirada | no_aplica
+    interes_registrado_en: datetime | None
+    confirmado_en: datetime | None
+    convocatoria_id: int | None
+    programa_futuro_id: int | None
+    interes_id: int | None
+    revision_interes: int | None
+    notas: str | None
+    perfil_interes_id: int | None
+    inscripcion_id: int | None  # la vigente
+    perfil_inscripcion_id: int | None
+
+
+@dataclass(frozen=True)
+class FiltroSeguimiento:
+    programa_id: int | None = None
+    convocatoria_id: int | None = None
+    interes_en: str | None = None  # actual | futura
+    estado_interes: str | None = None
+    estado_inscripcion: str | None = None
+
+
+@dataclass(frozen=True)
+class PersonaGuardada:
+    id: int
+    datos: DatosPersona
+    revision: int
+    canal_origen: str
+    creado_en: datetime | None = None
+
+
+class RepositorioInteresados(Protocol):
+    def listar(self, programas: frozenset[int], filtro: FiltroSeguimiento) -> list[FilaSeguimiento]: ...
+
+    def filas_de(self, interesado_ids: list[int]) -> list[FilaSeguimiento]: ...
+
+    def persona(self, interesado_id: int) -> PersonaGuardada | None: ...
+
+    def por_telefono(self, telefonos: list[str]) -> dict[str, PersonaGuardada]: ...
+
+    def crear_persona(self, datos: DatosPersona, canal: str) -> int: ...
+
+    def actualizar_persona(self, interesado_id: int, revision: int, datos: DatosPersona) -> bool: ...
+
+    def crear_interes(self, interesado_id: int, convocatoria_id: int, seguimiento: DatosSeguimiento,
+                      perfil_id: int | None) -> int: ...
+
+    def actualizar_interes(self, interes_id: int, revision: int, seguimiento: DatosSeguimiento,
+                           perfil_id: int | None) -> bool: ...
+
+    def confirmar_inscripcion(self, interesado_id: int, convocatoria_id: int, perfil_id: int,
+                              confirmado_por: int, momento: datetime) -> int: ...
+
+    def cambiar_perfil_inscripcion(self, inscripcion_id: int, perfil_id: int) -> None: ...
+
+    def retirar_inscripcion(self, inscripcion_id: int, momento: datetime) -> None: ...
+
+    def consentir_seguimiento(self, interesado_id: int, origen: str) -> None: ...
+
+    def perfiles(self) -> list[Perfil]: ...
+
+
+class UnidadDeTrabajoInteresados(UnidadDeTrabajo, Protocol):
+    convocatorias: RepositorioConvocatorias  # alcance de la convocatoria de un interés
+    programas: RepositorioProgramas  # para los filtros
+    interesados: RepositorioInteresados
+
+
+NuevaUnidadInteresados = Callable[[], UnidadDeTrabajoInteresados]
+
+
+@dataclass(frozen=True)
+class Formula:
+    """Una celda con fórmula en la planilla subida. Nunca se evalúa: la fila es un error."""
+
+    texto: str
+
+
+Celda = str | Formula | None
+
+
+@dataclass(frozen=True)
+class ColumnaPlanilla:
+    clave: str
+    titulo: str
+    editable: bool = False  # se marca con color y queda desbloqueada
+    oculta: bool = False  # id y revisión: protegidas y ocultas
+    solo_filas_nuevas: bool = False  # nombre y celular: se escriben solo en una fila nueva
+    ancho: int = 18
+
+
+@dataclass(frozen=True)
+class HojaPlanilla:
+    """Una hoja para descargar: una convocatoria o la versión futura de un programa."""
+
+    nombre: str
+    titulo: str
+    convocatoria_id: int | None
+    programa_futuro_id: int | None
+    filas: list[dict[str, str | None]]
+
+
+@dataclass(frozen=True)
+class HojaLeida:
+    nombre: str
+    convocatoria_id: int | None
+    programa_futuro_id: int | None
+    filas: list[tuple[int, dict[str, Celda]]]  # (número de fila en Excel, celdas por clave)
+
+
+class Planillas(Protocol):
+    """Escribe y lee la planilla de seguimiento (.xlsx con openpyxl)."""
+
+    def escribir(self, columnas: list[ColumnaPlanilla], hojas: list[HojaPlanilla],
+                 instrucciones: list[str]) -> bytes: ...
+
+    def leer(self, contenido: bytes, columnas: list[ColumnaPlanilla], maximo_filas: int) -> list[HojaLeida]: ...
